@@ -1,13 +1,13 @@
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const dist=path.join(root,'dist')
-const verify = await mkdtemp(path.join(tmpdir(),'free-code-release-'))
+const verify = await realpath(await mkdtemp(path.join(tmpdir(),'free-code-release-')))
 const app=path.join(verify,'Free Code')
 const options={windowsHide:true,encoding:'utf8',timeout:120000}
 const run=async()=>{

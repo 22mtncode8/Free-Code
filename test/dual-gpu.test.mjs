@@ -83,7 +83,7 @@ test('installed D700 profiles run vision and code on both cards and honour CPU o
     try {
       settings=JSON.parse(db.prepare("SELECT value FROM prefs WHERE key='settings'").get().value)
     } finally { db.close() }
-    const root=await mkdtemp(path.join(os.tmpdir(),'fc-pair-'))
+    const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'fc-pair-')))
     t.after(async()=>{await stopModels();await rm(root,{recursive:true,force:true})})
     const signal=AbortSignal.timeout(600000)
     const code=profileFor(settings,taskRole({text:'Write a Python function to multiply two numbers.'}))

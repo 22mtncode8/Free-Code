@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { packageTools } from '../src/setup/download.mjs'
 
@@ -16,7 +16,7 @@ const response=(body=contents,options={})=>{
   return r
 }
 async function fixture(t) {
-  const home=await mkdtemp(path.join(tmpdir(),'fc-packages-'))
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),'fc-packages-')))
   t.after(()=>rm(home,{recursive:true,force:true}))
   const folder=path.join(home,'runtime','packages')
   await mkdir(folder,{recursive:true})

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ const tools = new Map(plugins.flatMap(plugin => plugin.tools.map(tool => [tool.n
 const run = async (name, args, ctx) => tools.get(name).run(args, ctx);
 
 async function project(t) {
-  const root = await mkdtemp(join(tmpdir(), 'free-code-media-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'free-code-media-')));
   t.after(() => rm(root, { force: true, recursive: true }));
   return {
     root, ...paths(root), signal: new AbortController().signal,

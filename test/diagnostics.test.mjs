@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, rm, link } from 'node:fs/promises'
+import { mkdtemp, realpath, readFile, writeFile, rm, link } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
@@ -11,7 +11,7 @@ import { serveGame } from '../src/diagnostics/local.mjs'
 import { page, shutdownWorkbench } from '../src/plugins/workbench/browser.mjs'
 
 async function project(t) {
-  const root = await mkdtemp(path.join(tmpdir(), 'free-code-check-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'free-code-check-')))
   t.after(() => rm(root,{recursive:true,force:true,maxRetries:3}))
   const ctx = {root, ...paths(root), settings:{}, signal:new AbortController().signal, chatId:'regular-browser'}
   ctx.add = async (name,data) => writeFile(await ctx.output(name),data,{flag:'wx'})

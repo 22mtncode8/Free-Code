@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
+import {mkdtemp,realpath,readFile,writeFile,rm} from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import {paths} from '../src/paths.mjs'
 import {inspectSnippet,runSnippet} from '../src/diagnostics/snippet.mjs'
 
 test('JS examples run in a separate process, detect wrong values, exceptions, mutation and timeouts',async t=>{
-  const root=await mkdtemp(path.join(os.tmpdir(),'fc-case-'))
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'fc-case-')))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const ctx={root,...paths(root),signal:AbortSignal.timeout(20000)}
   const file=path.join(root,'free-code.tests.json')
@@ -34,7 +34,7 @@ test('JS examples run in a separate process, detect wrong values, exceptions, mu
 })
 
 test('user functions cannot be shadowed by worker locals or pass by being absent',async t=>{
-  const root=await mkdtemp(path.join(os.tmpdir(),'fc-name-'))
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'fc-name-')))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const ctx={root,...paths(root),signal:AbortSignal.timeout(20000)}
   const file=path.join(root,'free-code.tests.json')

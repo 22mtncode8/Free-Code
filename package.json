@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/start.mjs",
     "serve": "node src/start.mjs --no-open",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.mjs\"",
     "check": "node scripts/check.mjs",
     "package": "node scripts/package.mjs && node scripts/verify-package.mjs",
     "site": "node scripts/site.mjs",

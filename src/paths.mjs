@@ -18,6 +18,7 @@ export function localPath(value) {
 
 export async function projectRoot(folder, home) {
   const root = await realpath(localPath(folder))
+  home = await realpath(home)
   check((await stat(root)).isDirectory() && root !== path.parse(root).root, 'Нужна папка проекта, а не корень диска')
   check(!contains(root, home) && (!contains(home, root) || contains(path.join(home, 'projects'), root)),
     'Выберите отдельную рабочую папку без служебных данных Free Code')

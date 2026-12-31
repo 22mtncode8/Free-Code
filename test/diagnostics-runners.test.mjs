@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
@@ -9,7 +9,7 @@ import { scriptResult } from '../src/diagnostics/commands.mjs'
 import { pythonExecutable } from '../src/diagnostics/python.mjs'
 
 async function project(t) {
-  const root=await mkdtemp(path.join(tmpdir(),'fc-diagnostic-'))
+  const root=await realpath(await mkdtemp(path.join(tmpdir(),'fc-diagnostic-')))
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}))
   const ctx={root,...paths(root),signal:new AbortController().signal}
   ctx.add=async(name,data)=>writeFile(await ctx.output(name),data)

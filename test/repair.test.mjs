@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { paths } from '../src/paths.mjs'
@@ -13,7 +13,7 @@ const edit=plugins.find(p=>p.id==='code').tools.find(t=>t.name==='code.edit')
 const patch=(path='sum.mjs',before='a-b',after='a+b')=>JSON.stringify({tool:'code.edit',args:{path,before,after}})
 
 async function fixture(t,opts={}) {
-  const home=await mkdtemp(path.join(tmpdir(),'free-code-repair-'))
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),'free-code-repair-')))
   t.after(()=>rm(home,{recursive:true,force:true,maxRetries:3}))
   const root=await paths(home).folder('projects/sample',true)
   const controller=new AbortController()

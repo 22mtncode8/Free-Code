@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { paths } from '../src/paths.mjs'
@@ -66,7 +66,7 @@ test('Russian and English requests preserve the ad source, placement, timing and
 test('video.clip and remix insert full-screen ads, pause main audio, then resume both streams', {
   skip:process.env.FREE_CODE_MEDIA_TEST!=='1',timeout:120_000
 },async t=>{
-  const root=await mkdtemp(join(tmpdir(),'fc-ad-schedule-'))
+  const root=await realpath(await mkdtemp(join(tmpdir(),'fc-ad-schedule-')))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const ctx={root,...paths(root),signal:new AbortController().signal,
     settings:{ffmpeg:process.env.FFMPEG||'ffmpeg',ffprobe:process.env.FFPROBE||'ffprobe'}}

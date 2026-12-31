@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { runContinuous } from '../src/continuous.mjs'
@@ -381,7 +381,7 @@ test('the session action limit is global and separate from ordinary steps',async
 })
 
 test('real project plugins create, edit and reread the same temporary file across two stages',async t=>{
-  const home = await mkdtemp(path.join(tmpdir(),'free-code-continuous-'))
+  const home = await realpath(await mkdtemp(path.join(tmpdir(),'free-code-continuous-')))
   t.after(()=>rm(home,{recursive:true,force:true,maxRetries:3}))
   const root = await paths(home).folder('projects/sample',true)
   const tools = plugins.filter(p=>['files','code'].includes(p.id)).flatMap(p=>p.tools)
