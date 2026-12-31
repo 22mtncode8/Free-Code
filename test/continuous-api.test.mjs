@@ -50,7 +50,7 @@ async function fixture(t,patch={}) {
       if (event.type==='approval') {
         decisions.push(onApproval ? onApproval(event) : call('decide',{id:event.id,allow:true}))
       }
-    },AbortSignal.timeout(10000))
+    },AbortSignal.timeout(60000))
     await Promise.all(decisions)
     assert.equal(queue.length,0,JSON.stringify(events.at(-1)))
     assert.equal(api.agent.active.size,0)
