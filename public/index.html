@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Free Code</title>
+  <link rel="icon" type="image/x-icon" sizes="16x16 20x20 24x24 28x28 30x30 32x32 36x36 40x40 44x44 48x48 56x56 60x60 64x64 72x72 80x80 96x96 128x128 256x256" href="/app.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/forge.css">
+  <link rel="stylesheet" href="/site-result.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <div id="shell">
+    <button id="veil" aria-label="Скрыть панель" data-action="collapse"></button>
+    <aside id="sidebar" aria-label="Навигация">
+      <div class="brand"><img src="/mark.svg" width="30" height="28" alt="">Free Code
+        <button data-action="collapse" data-icon="panel" title="Скрыть панель" class="icon last"></button>
+      </div>
+      <nav>
+        <button data-action="new-chat" data-icon="compose" class="new-chat">Новый чат<kbd>Ctrl O</kbd></button>
+        <button data-action="search" data-icon="search">Поиск<kbd>Ctrl K</kbd></button>
+        <button data-action="plugins" data-icon="blocks">Плагины</button>
+        <button data-action="forge" data-icon="git">GitHub / GitLab</button>
+        <button data-action="models" data-icon="cpu">Модели</button>
+      </nav>
+      <section id="workspace">
+        <h2>Проекты<button data-action="new-project" class="icon last" title="Добавить проект" data-icon="folderPlus"></button></h2>
+        <div id="projects"></div>
+      </section>
+      <footer>
+        <button data-action="support" data-icon="heart">Поддержать проект</button>
+        <button data-action="settings" data-icon="settings">Настройки</button>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <button id="expand" data-action="collapse" class="icon" data-icon="panel" title="Показать панель"></button>
+        <button id="crumb" data-action="project" title="Папка проекта"></button>
+        <span class="divider">/</span>
+        <button id="title" data-action="chat-menu"></button>
+        <div class="spacer"></div>
+        <button type="button" id="mode" data-action="mode" title="Доступ" aria-label="Доступ"></button>
+        <button id="file-toggle" data-action="files" data-icon="panelRight" title="Файлы проекта"><span>Файлы</span></button>
+        <button data-action="chat-menu" data-icon="more" class="icon" title="Действия с чатом"></button>
+      </header>
+      <div id="chat" class="empty">
+        <div id="thread" tabindex="0" aria-label="Сообщения"></div>
+        <div id="deck">
+          <div id="welcome">
+            <img src="/mark.svg" alt="" width="72" height="67">
+            <h1>Что создадим?</h1>
+          </div>
+          <div class="composer-wrap">
+            <section id="message-queue" aria-label="Очередь сообщений" aria-live="polite" hidden></section>
+            <form id="composer">
+              <div id="attachments"></div>
+              <textarea rows="2" id="prompt" dir="auto" aria-label="Задача для Free Code" placeholder="Опишите задачу. Free Code сам подберёт плагины" maxlength="64000"></textarea>
+              <div class="controls">
+                <button type="button" class="icon add" data-action="attach-menu" data-icon="plus" title="Добавить файл или навык"></button>
+                <button type="button" id="model" data-action="models" title="Выбрать модель"></button>
+                <button type="button" id="task-mode" data-action="task-mode" title="Режим модели"></button>
+                <button type="button" id="effort" data-action="effort" title="Усилие"></button>
+                <div class="spacer"></div>
+                <button type="button" id="enqueue" data-action="enqueue" data-icon="enqueue" title="В очередь" aria-label="В очередь" hidden><span>В очередь</span></button>
+                <button type="submit" class="send" title="Отправить" aria-label="Отправить" id="send" data-icon="up"></button>
+              </div>
+            </form>
+          </div>
+          <div id="ideas"></div>
+          <div class="note">Проверяйте изменения перед запуском кода.</div>
+        </div>
+      </div>
+    </main>
+    <aside id="files" hidden aria-label="Файлы проекта"></aside>
+  </div>
+  <input type="file" id="upload" multiple hidden>
+  <input type="file" id="skill-file" accept=".md,text/markdown" hidden>
+  <div id="popover" hidden></div>
+  <dialog id="dialog"></dialog>
+  <dialog id="approval"></dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

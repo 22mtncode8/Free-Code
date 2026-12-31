@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070708">
+  <meta name="description" content="Free Code — полностью бесплатный локальный ИИ-ассистент для Windows. Пишите код, монтируйте видео и управляйте компьютером без подписки и оплаты за запросы.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src {{statsOrigin}}; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Бесплатный локальный ИИ-ассистент | Free Code</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="download.css">
+  <link rel="stylesheet" href="interactive.css">
+  <script src="motion.js" defer></script>
+  <script src="locales.js" defer></script>
+  <script src="downloads.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body id="top" data-plugins="{{pluginCount}}" data-tools="{{toolCount}}" data-bytes="{{bytes}}">
+  <script id="catalog-locales" type="application/json">{{catalogLocales}}</script>
+  {{symbols}}
+  <a href="#main" class="skip" data-i18n="skip">Перейти к содержимому</a>
+  <header class="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="mark.svg" width="36" height="34" alt="">Free Code</a>
+      <nav id="nav" data-aria="sections" aria-label="Разделы сайта">
+        <a href="#features" data-i18n="features">Возможности</a>
+        <a href="#plugins" data-i18n="plugins">Плагины</a>
+        <a href="#setup" data-i18n="setup">Установка</a>
+      </nav>
+      <div class="links">
+        <a class="repo" {{repository}} aria-label="GitHub"><svg class="ico" aria-hidden="true"><use href="#icon-github"/></svg><span>GitHub</span></a>
+        <a class="donate" {{donation}} data-aria="donate" aria-label="Донаты"><svg class="ico" aria-hidden="true"><use href="#icon-heart"/></svg><span data-i18n="donate">Донаты</span></a>
+        <label class="locale" title="Язык">
+          <svg class="ico" aria-hidden="true"><use href="#icon-language"/></svg>
+          <span id="locale-code" aria-hidden="true">RU</span>
+          <select id="language" data-aria="language" aria-label="Язык">{{languageOptions}}</select>
+        </label>
+        <button class="round" type="button" id="theme" aria-label="Включить светлую тему" title="Включить светлую тему">
+          <svg class="ico" aria-hidden="true"><use href="#icon-sun"/></svg>
+        </button>
+        <button class="round" type="button" id="burger" aria-controls="nav" aria-expanded="false" aria-label="Открыть меню"><svg class="ico" aria-hidden="true"><use href="#icon-menu"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="heading">
+      <div class="atmosphere" aria-hidden="true"><canvas id="waves"></canvas></div>
+      <div class="hero-copy">
+        <a class="free" data-i18n="free" href="#free"><svg class="ico" aria-hidden="true"><use href="#icon-infinity"/></svg>100% бесплатно</a>
+        <h1 id="heading">Free Code</h1>
+        <p><span data-i18n="hero">Локальный ИИ-ассистент для кода, медиа и управления компьютером.</span> <strong data-i18n="noSubscription">Без подписок.</strong></p>
+        <div class="actions">
+          <a class="btn primary" data-i18n="download" href="{{download}}" download>
+            <svg class="ico" aria-hidden="true"><use href="#icon-win"/></svg>Скачать для Windows
+          </a>
+          <button class="btn secondary" type="button" data-demo="1" data-i18n="demo" aria-haspopup="dialog">
+            <svg class="ico play" aria-hidden="true"><use href="#icon-play"/></svg>Смотреть демо
+          </button>
+        </div>
+        <div class="release-meta">
+          <div class="version"><span>v{{version}}</span><span>Windows x64</span><span id="download-size">{{size}} МБ</span></div>
+          <div class="downloads" data-repository="{{repositorySlug}}" id="downloads" role="status" aria-live="polite" aria-atomic="true">
+            <svg class="ico" aria-hidden="true"><use href="#icon-download"/></svg>
+            <span class="reels" aria-hidden="true" dir="ltr"></span>
+            <span class="sr" id="download-number"></span>
+            <span id="download-status">Статистика появится после релиза</span>
+          </div>
+        </div>
+      </div>
+      <div class="showcase">
+        <button class="preview" type="button" data-demo="0" aria-label="Открыть интерфейс Free Code на весь экран" aria-haspopup="dialog">
+          <img class="screen" src="free-code.png" width="1366" height="840" alt="Главное окно Free Code в тёмной теме. Панель проектов, чат, локальная модель и быстрые действия." fetchpriority="high">
+          <span class="zoom"><svg class="ico" aria-hidden="true"><use href="#icon-expand"/></svg></span>
+        </button>
+        <div class="tour" data-aria="screens" role="group" aria-label="Показать экран приложения"></div>
+        <p class="tour-caption" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="wrap block" id="features" aria-labelledby="features-title">
+      <div class="section-title" data-reveal>
+        <span class="eyebrow" data-i18n="features">Возможности</span>
+        <h2 id="features-title" data-i18n="featuresTitle">Один чат для разных задач</h2>
+      </div>
+      <div class="features">
+        <a class="feature" data-reveal data-group="Разработка" href="#plugins">
+          <div class="art art-code" aria-hidden="true">
+            <span class="depth"></span><span class="depth"></span>
+            <span class="glass"><span class="lights"></span><svg class="ico"><use href="#icon-code"/></svg></span>
+          </div>
+          <h3 data-i18n="codeTitle">Пишите код</h3>
+          <p data-i18n="codeBody">Отправьте задачу в чат. Free Code найдёт нужные файлы, предложит правки и запустит тесты с вашего разрешения.</p>
+          <span class="more" data-i18n="codeLink">Для разработки <svg class="ico" aria-hidden="true"><use href="#icon-next"/></svg></span>
+        </a>
+        <a class="feature" data-reveal data-group="Медиа" href="#plugins">
+          <div class="art art-sound" aria-hidden="true">
+            <div class="waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <span class="glass"><svg class="ico"><use href="#icon-play"/></svg></span>
+          </div>
+          <h3 data-i18n="mediaTitle">Создавайте медиа</h3>
+          <p data-i18n="mediaBody">Выберите яркие моменты видео, добавьте озвучку и соберите клип. Создавайте анимации, звуки и изображения.</p>
+          <span class="more" data-i18n="mediaLink">Для творчества <svg class="ico" aria-hidden="true"><use href="#icon-next"/></svg></span>
+        </a>
+        <a class="feature" data-reveal data-group="Компьютер" href="#plugins">
+          <div class="art art-pointer" aria-hidden="true">
+            <span class="orbit"></span><span class="orbit"></span><span class="orbit"></span>
+            <svg viewBox="0 0 84 90">
+              <defs>
+                <linearGradient id="platinum" x1="0%" y1="0%" x2="95%" y2="100%"><stop stop-color="#fff"/><stop offset=".37" stop-color="#dedfe3"/><stop offset=".7" stop-color="#797b84"/><stop offset="1" stop-color="#ecedf4"/></linearGradient>
+              </defs>
+              <path d="M8 9 73 43 47 51 35 80 28 75Z" fill="#777982" stroke="#9698a3" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M8 6 76 41 45 49 32 77Z" fill="url(#platinum)" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"/>
+              <path d="M10 9 45 49 32 75Z" fill="#fff" opacity=".23"/>
+            </svg>
+          </div>
+          <h3 data-i18n="desktopTitle">Управляйте компьютером</h3>
+          <p data-i18n="desktopBody">Проверяйте сайты в отдельном браузере и работайте с окнами Windows. Вы решаете, когда разрешить ввод с клавиатуры и мыши.</p>
+          <span class="more" data-i18n="desktopLink">Для компьютера <svg class="ico" aria-hidden="true"><use href="#icon-next"/></svg></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="wrap block" id="plugins" aria-labelledby="plugins-title">
+      <div class="section-title" data-reveal>
+        <span class="eyebrow" data-i18n="catalog">Каталог</span>
+        <h2 id="plugins-title" data-i18n="pluginsTitle">{{pluginCount}} бесплатных плагинов</h2>
+        <p data-i18n="pluginsBody">Лёгким моделям доступны пять плагинов — терминал, редактор кода, файлы и папки, рабочий стол и браузер. Средним и топовым доступны все.</p>
+      </div>
+      <div class="filters" data-aria="categories" role="group" aria-label="Категории плагинов">
+        <button type="button" data-filter="Все" data-i18n="all" aria-pressed="true">Все <span>{{pluginCount}}</span></button>
+        <button type="button" data-filter="Разработка" data-i18n="Разработка" aria-pressed="false">Разработка</button>
+        <button type="button" data-filter="Медиа" data-i18n="Медиа" aria-pressed="false">Медиа</button>
+        <button type="button" data-filter="Компьютер" data-i18n="Компьютер" aria-pressed="false">Компьютер</button>
+      </div>
+      <div class="catalog">{{plugins}}</div>
+      <div class="view-all"><button type="button" id="all" class="btn secondary" aria-expanded="false">Показать все плагины <svg class="ico" aria-hidden="true"><use href="#icon-add"/></svg></button></div>
+      <span class="sr" id="filter-status" aria-live="polite"></span>
+    </section>
+
+    <section class="wrap block setup" id="setup" aria-labelledby="setup-title">
+      <div class="section-title" data-reveal>
+        <span class="eyebrow" data-i18n="setup">Установка</span>
+        <h2 id="setup-title" data-i18n="start">Как начать</h2>
+        <p data-i18n="platform">Windows x64 · Edge или Chrome</p>
+        <a href="{{download}}" download class="btn primary" data-i18n="getFree"><svg class="ico" aria-hidden="true"><use href="#icon-win"/></svg>Скачать бесплатно</a>
+        <a class="portable-link" href="{{portable}}" download data-i18n="portable" data-sha="{{portableSha}}" data-bytes="{{portableBytes}}">Переносимая версия ZIP</a>
+      </div>
+      <div class="steps" data-reveal>
+        <details open>
+          <summary data-i18n="installApp"><span>01</span>Установите Free Code<svg class="ico" aria-hidden="true"><use href="#icon-add"/></svg></summary>
+          <div><p data-i18n="openFile">Запустите Free-Code-Setup-x64.exe для своей учётной записи Windows. Node.js уже в комплекте.</p>
+            <a href="SHA256SUMS.txt" class="checksum" data-i18n="checksum">Проверить SHA-256 <svg class="ico" aria-hidden="true"><use href="#icon-arrow"/></svg></a>
+            <div class="hash"><code>{{sha256}}</code><button class="round" data-copy="hash" data-aria="copyHash" aria-label="Скопировать SHA-256"><svg class="ico" aria-hidden="true"><use href="#icon-copy"/></svg></button></div>
+          </div>
+        </details>
+        <details>
+          <summary data-i18n="connect"><span>02</span>Подключите модель<svg class="ico" aria-hidden="true"><use href="#icon-add"/></svg></summary>
+          <div><p data-i18n="connectBody">При первом запуске Free Code проверит ПК и предложит три комплекта — лёгкий, средний и топовый. Скачивайте и удаляйте модели во вкладке «Загруженные». Свой GGUF, Ollama или LM Studio подключите во вкладке «Своя модель».</p><p><span data-i18n="chooseLanguage">Язык приложения и ответов можно выбрать в разделе «Настройки → Основные».</span> <button class="text-link" data-i18n="showSettings" type="button" data-demo="5" aria-haspopup="dialog">Показать настройки</button></p></div>
+        </details>
+        <details>
+          <summary data-i18n="addProject"><span>03</span>Добавьте проект<svg class="ico" aria-hidden="true"><use href="#icon-add"/></svg></summary>
+          <div><p data-i18n="projectBody">Выберите папку проекта, установите нужные плагины и проверьте доступ в «Настройки → Разрешения». Опишите задачу в чате обычными словами.</p><p data-i18n="mediaRequirements">Для изображений Free Code скачает модель Stable Diffusion, для монтажа установит FFmpeg. Вставьте рекламу в середине видео или через заданный интервал.</p></div>
+        </details>
+      </div>
+    </section>
+
+    <section class="free-section" id="free" aria-labelledby="free-title">
+      <div class="wrap" data-reveal>
+        <svg class="ico" aria-hidden="true"><use href="#icon-infinity"/></svg>
+        <h2 id="free-title" data-i18n="freeTitle">Абсолютно бесплатно</h2>
+        <p><span data-i18n="bundle">Все {{pluginCount}} плагинов и {{toolCount}} инструментов входят в Free Code.</span><br> <span data-i18n="noAccount">Приложение и локальные модели бесплатны. Если подключить внешний API, провайдер получит запросы и контекст и может взимать отдельную плату.</span></p>
+        <div class="actions">
+          <a href="{{download}}" download class="btn primary" data-i18n="getProduct"><svg class="ico" aria-hidden="true"><use href="#icon-win"/></svg>Скачать Free Code</a>
+          <a class="btn secondary" data-i18n="support" {{donation}}><svg class="ico" aria-hidden="true"><use href="#icon-heart"/></svg>Поддержать проект</a>
+        </div>
+        <p class="footnote" id="support" data-i18n="{{fundingLabel}}">{{support}}</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="mark.svg" width="29" height="27" alt="">Free Code</a>
+      <a href="Free-Code-source.zip" download data-i18n="source">Исходный код</a>
+      <a {{repository}}>GitHub</a>
+      <a href="Onest-OFL.txt" data-i18n="font">Шрифт Onest</a>
+      <a href="#top" data-i18n="top">Наверх ↑</a>
+    </div>
+  </footer>
+
+  <dialog id="gallery" aria-labelledby="slide-title">
+    <div class="viewer">
+      <div class="viewer-head">
+        <h2 id="slide-title">Интерфейс Free Code</h2>
+        <button class="round" type="button" id="magnify" aria-label="Увеличить экран" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#icon-expand"/></svg></button>
+        <button class="round" type="button" data-close aria-label="Закрыть" data-aria="close"><svg class="ico" aria-hidden="true"><use href="#icon-close"/></svg></button>
+      </div>
+      <div id="slide">
+        <img src="free-code.png" width="1366" height="840" alt="Главное окно Free Code">
+      </div>
+      <div class="gallery-controls">
+        <button type="button" id="prev" data-aria="prev" class="round" aria-label="Предыдущий экран"><svg class="ico" aria-hidden="true"><use href="#icon-next"/></svg></button>
+        <div class="dots" data-aria="screens" aria-label="Экраны приложения" role="group"></div>
+        <span id="counter"></span>
+        <button type="button" id="next" data-aria="next" class="round" aria-label="Следующий экран"><svg class="ico" aria-hidden="true"><use href="#icon-next"/></svg></button>
+      </div>
+      <p class="caption" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <dialog class="sheet" id="detail" data-aria="detail" aria-label="Описание плагина">
+    <button class="round" type="button" data-close aria-label="Закрыть" data-aria="close"><svg class="ico" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    <div id="detail-body"></div>
+  </dialog>
+  <dialog class="sheet" id="github" aria-labelledby="source-title">
+    <button class="round" type="button" data-close aria-label="Закрыть" data-aria="close"><svg class="ico" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    <svg class="ico" aria-hidden="true"><use href="#icon-github"/></svg>
+    <h2 id="source-title" data-i18n="source">Исходный код</h2>
+    <p data-i18n="sourceBody">Ссылка на репозиторий GitHub пока не указана. Исходники этой версии доступны в ZIP вместе с тестами и инструкциями по сборке.</p>
+    <a class="btn primary" href="Free-Code-source.zip" download data-i18n="sourceDownload">Скачать исходники</a>
+  </dialog>
+  <dialog class="sheet" id="donate" aria-labelledby="donate-title">
+    <button class="round" type="button" data-close aria-label="Закрыть" data-aria="close"><svg class="ico" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    <svg class="ico" aria-hidden="true"><use href="#icon-heart"/></svg>
+    <h2 id="donate-title" data-i18n="thanks">Спасибо за поддержку!</h2>
+    <p data-i18n="donationBody">Автор ещё не подключил приём донатов. Бесплатная версия уже включает все плагины и инструменты.</p>
+    <button class="btn secondary" type="button" data-close data-i18n="ok">Понятно</button>
+  </dialog>
+  <div id="feedback" role="status"></div>
+</body>
+</html>

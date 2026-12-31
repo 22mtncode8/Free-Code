@@ -1,0 +1,24 @@
+.forge {display:grid;gap:15px;min-width:0}
+.forge :where(p,small,bdi,li,strong,code) {overflow-wrap:anywhere}
+.forge p,.forge small,.forge [role=status] {color:var(--sub);font-size:13px;line-height:1.55}
+.forge .forge-tabs,.forge .forge-line {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.forge .forge-tabs {border-bottom:1px solid var(--line);padding-bottom:10px}
+.forge button[aria-pressed=true] {background:var(--tint);font-weight:600}
+.forge .forge-line>.field {flex:1 1 190px}
+.forge .field {min-width:0;margin:0}
+.forge .forge-panel {padding:15px;border:1px solid var(--edge);background:var(--soft);border-radius:14px;display:grid;min-width:0;gap:12px}
+.forge .forge-list {overflow:auto;max-height:min(32dvh,290px);border:1px solid var(--edge);border-radius:12px;min-width:0;background:var(--card)}
+.forge .forge-list :where(label,li) {padding:7px 11px;display:flex;gap:9px;align-items:center;overflow-wrap:anywhere}
+.forge .forge-list label:hover {background:var(--hover);cursor:pointer}
+.forge .forge-list :where(label,li)+:where(label,li) {border-top:1px solid var(--line)}
+.forge .forge-list :where(label,li) small {margin-inline-start:auto;white-space:nowrap}
+.forge .forge-check {display:flex;gap:8px;align-items:flex-start}
+.forge input[type=checkbox] {width:15px;height:15px;accent-color:var(--accent);flex:none;margin-top:3px}
+.forge ul {margin:0;padding:0;list-style:none}
+.forge pre {max-height:230px;white-space:pre-wrap;overflow:auto;background:var(--side);border-radius:10px;overflow-wrap:anywhere;padding:12px;min-width:0}
+.forge a {font-weight:550;overflow-wrap:anywhere}
+.forge [role=status]:empty {display:none}
+.forge [role=status].danger {color:var(--text);border-inline-start:2px solid currentColor;padding-inline-start:10px}
+.forge [aria-busy=true] {opacity:.68}
+.forge [data-card] {display:grid;gap:14px;min-width:0}
+@media (max-width:480px) {.forge .forge-tabs {gap:4px}.forge .forge-tabs button{font-size:13px;padding:8px}.forge .forge-panel {padding:11px}.forge .forge-list li {flex-wrap:wrap}}

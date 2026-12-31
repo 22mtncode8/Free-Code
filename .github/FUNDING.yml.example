@@ -1,0 +1,2 @@
+# Generate .github/FUNDING.yml and support.json with npm run funding -- "https://..."
+# custom: ["https://example.org/your-donation-page"]

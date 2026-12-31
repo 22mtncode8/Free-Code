@@ -1,0 +1,20 @@
+{
+  "name": "free-code-local",
+  "version": "0.7.0",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:22mtncode8/Free-Code",
+  "description": "Free Code — локальный ИИ-помощник с проектами, чатами и устанавливаемыми навыками",
+  "type": "module",
+  "engines": { "node": ">=22.16.0" },
+  "scripts": {
+    "start": "node src/start.mjs",
+    "serve": "node src/start.mjs --no-open",
+    "test": "node --test",
+    "check": "node scripts/check.mjs",
+    "package": "node scripts/package.mjs && node scripts/verify-package.mjs",
+    "site": "node scripts/site.mjs",
+    "release": "npm run check && npm test && npm run package && npm run site",
+    "funding": "node scripts/funding.mjs"
+  }
+}

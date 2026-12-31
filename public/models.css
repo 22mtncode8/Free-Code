@@ -1,0 +1,121 @@
+/* Local model selection */
+dialog.model-wizard {width:min(650px,calc(100vw - 28px))}
+.model-wizard .body {padding-top:0}
+.machine-loading {padding:24px 0 32px;justify-content:center;color:var(--sub)}
+.machine-heading,.machine-specs>div,.picker-row>span,.vision-option,.model-footer,.installed-model,.model-used,.role-row {
+  display:flex;align-items:center;gap:9px;min-width:0
+}
+.machine-heading {justify-content:space-between;margin-bottom:6px;color:var(--sub);font-size:13px}
+.machine-heading .icon {padding:5px;height:29px;width:29px}
+.machine-specs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:14px;background:var(--soft);border:1px solid var(--line);padding:14px 16px;gap:14px 15px}
+.machine-specs>div {align-items:start;gap:10px}
+.machine-specs svg {color:var(--sub);margin-top:2px}
+.machine-specs small,.machine-specs bdi {display:block}
+.machine-specs small,.installed-model small,.vision-option small,.role-row bdi {color:var(--sub);font-size:12px}
+.machine-specs bdi {font-size:13px;overflow-wrap:anywhere;line-height:1.35;margin-top:3px;font-weight:550;letter-spacing:-.1px}
+#model-set fieldset {border:none;margin:0;padding:0;min-width:0}
+.model-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin:0 0 20px;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+.model-nav button {padding:8px 5px;line-height:1.35;gap:7px;font-size:13px;font-weight:550;color:var(--sub);overflow-wrap:anywhere}
+.model-nav [aria-current] {background:var(--hover);box-shadow:0 1px 3px #0001;color:var(--text)}
+.machine-heading h3 {color:var(--text)}
+.machine-heading>span {margin-inline-start:auto;text-align:end;font-size:12px}
+.machine-details {margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.machine-details summary,.tune-kit summary {font-size:13px;color:var(--sub);width:fit-content;cursor:pointer}
+.machine-details summary:hover,.tune-kit summary:hover {color:var(--text)}
+.machine-details .machine-specs,.tune-kit .picker-fields {margin:12px 0}
+.model-tiers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 12px}
+.model-tiers button {
+  display:flex;flex-direction:column;align-items:stretch;justify-content:start;padding:14px;gap:5px;
+  border-radius:15px;border:1px solid var(--edge);text-align:start;font-size:12px;line-height:1.4;overflow-wrap:anywhere
+}
+.model-tiers .tier-symbol {display:flex;align-items:center;gap:5px;min-height:26px;margin-bottom:4px}
+.tier-symbol>svg:last-child {margin-inline-start:auto;opacity:0}
+.model-tiers .tier-symbol em {font-size:11px;line-height:1.3;font-style:normal;font-weight:600;letter-spacing:-.15px;padding:3px 6px;border-radius:6px;background:var(--hover)}
+.model-tiers strong {font-size:17px;font-weight:620;letter-spacing:-.3px}
+.model-tiers button>span:not(.tier-symbol),.model-tiers small {color:var(--sub)}
+.model-tiers bdi {margin-top:auto;padding-top:12px;font-weight:550;font-size:13px}
+.model-tiers small {display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.model-tiers small.tier-issue {color:var(--body);font-weight:550}
+.tier-issue svg {flex:none}
+.model-tiers [aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent);background:var(--soft)}
+.model-tiers [aria-pressed=true] .tier-symbol>svg:last-child {opacity:1}
+.model-tiers [aria-pressed=true] em {background:var(--accent);color:var(--bg)}
+.model-benefits,.kit-head,#kit-members>div {display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+.model-benefits {font-size:13px;color:var(--body);margin-bottom:20px}
+.kit-head {justify-content:space-between;font-size:14px;border-top:1px solid var(--line);padding-top:14px}
+.kit-head span {color:var(--sub);font-size:12px;text-align:end}
+#kit-members {padding:5px 0}
+#kit-members>div {font-size:13px;color:var(--sub);margin-block:6px}
+#kit-members bdi {margin-inline-start:auto;text-align:end;color:var(--body);max-width:65%;font-weight:550}
+.tune-kit {margin-bottom:12px}
+.model-wizard #model-explain {font-size:12px;line-height:1.5}
+@media (max-width:640px) {
+  .model-nav {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px}
+  .model-nav button {font-size:12.5px}
+  .machine-heading {display:grid;grid-template-columns:1fr auto;gap:0}
+  .machine-heading>span {grid-row:2;margin:0;text-align:start;overflow-wrap:anywhere}
+  .machine-heading .icon {grid-column:2;grid-row:1/3}
+  .model-tiers {grid-template-columns:1fr;gap:7px}
+  .model-tiers button {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 7px;padding:11px 13px}
+  .model-tiers button>span:not(.tier-symbol) {display:none}
+  .model-tiers strong {font-size:15px;grid-area:1/1}
+  .model-tiers .tier-symbol {grid-area:1/2;min-height:auto;margin:0;justify-content:end;max-width:37vw}
+  .tier-symbol svg:first-child {display:none}
+  .model-tiers .tier-symbol em {font-size:10px}
+  .model-tiers bdi,.model-tiers small {font-size:11.5px;padding:0;justify-content:end}
+  .model-tiers button:has(.tier-issue) bdi {grid-column:1/-1}
+  .model-tiers small.tier-issue {grid-column:1/-1;justify-content:start}
+  .model-benefits {font-size:12px;margin-bottom:14px}
+  #kit-members>div {font-size:12px;align-items:start}
+  #kit-members bdi {max-width:55%}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .model-tiers button {transition:border-color .2s,box-shadow .2s,background .2s}
+  .tier-symbol>svg:last-child {transition:opacity .2s}
+}
+.picker-fields {display:grid;gap:9px}
+.picker-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px;align-items:center}
+.picker-row>span,.vision-option {font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.picker-row select {padding:8px 10px;font-size:13px;text-overflow:ellipsis}
+.picker-row svg,.model-used {color:var(--sub)}
+.vision-option {margin:14px 0 10px;cursor:pointer;flex-wrap:wrap}
+.vision-option small {margin-inline-start:auto}
+#model-explain {line-height:1.55;margin-top:8px}
+#model-explain button {display:flex;margin-top:8px;padding:5px 8px;font-size:12px}
+#model-warning {font-size:12px;font-weight:500;overflow-wrap:anywhere;background:var(--soft);padding:8px 12px;border-radius:9px;border-inline-start:2px solid var(--sub)}
+#model-warning:not([hidden]) {display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+#model-warning button {padding:5px 8px;font-size:12px}
+.model-footer {margin-top:17px;justify-content:end;flex-wrap:wrap}
+.model-footer button {min-height:40px;line-height:1.3;flex-wrap:wrap;gap:6px}
+.model-footer bdi {opacity:.78;white-space:nowrap;font-size:12px}
+.model-progress {margin-top:12px}
+.composer-wrap .model-progress [data-action=close],.composer-wrap .model-progress small:last-child {display:none}
+.model-progress .row strong,.model-progress small,.role-row>* {overflow-wrap:anywhere}
+.model-progress small:last-child {color:var(--sub)}
+.installed-model {padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.installed-model small {margin-inline-start:auto}
+.installed-model .device-note {width:100%;margin-inline-start:27px;line-height:1.45;overflow-wrap:anywhere}
+.model-used {gap:5px;font-weight:450;margin:6px 0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.who+.model-used {margin-inline-start:31px;margin-top:-3px;margin-bottom:10px}
+.role-settings {margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:11px;font-size:13px}
+.role-settings summary {font-weight:550}
+.role-settings .preference {margin-block:12px}
+.role-row {flex-wrap:wrap;gap:6px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.role-row .quiet {font-size:12px;padding:3px 6px}
+.role-row .quiet svg {width:13px;height:13px}
+.role-settings:has(input:not(:checked)) .role-list {opacity:.66}
+@media (max-width:570px) {
+  .machine-specs {padding:12px;gap:10px}
+  .machine-specs>div {gap:6px}
+  .machine-specs bdi {font-size:12px}
+  .machine-specs>div:nth-child(-n+2) {grid-column:span 2}
+  .picker-row {grid-template-columns:minmax(0,1fr);gap:5px}
+  .picker-fields {gap:12px}
+  .model-tiers button {font-size:12px}
+  .model-footer {flex-direction:column-reverse;align-items:stretch}
+  .model-footer .primary {padding-inline:7px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .model-wizard[open] {animation:show-machine .2s ease-out}
+  @keyframes show-machine {from {opacity:0;transform:translateY(6px)}}
+}

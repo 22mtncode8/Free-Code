@@ -1,0 +1,84 @@
+name: Release Free Code
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag, e.g. v0.7.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: free-code-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - name: Require an exact version tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected vX.Y.Z' }
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag and package.json do not match' }
+          "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+      - run: npm run release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Free-Code-release
+          path: |
+            dist/Free-Code-Setup-x64.exe
+            dist/Free-Code-win-x64.zip
+            dist/Free-Code-source.zip
+            dist/Free-Code-site.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Free-Code-release
+      - name: Verify the release and publish its files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$BUILT_COMMIT"
+          files=(Free-Code-Setup-x64.exe Free-Code-win-x64.zip Free-Code-source.zip Free-Code-site.zip)
+          sha256sum "${files[@]}" | sort > expected.txt
+          sort SHA256SUMS.txt | diff -u expected.txt -
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Free Code $RELEASE_TAG" --generate-notes \
+            "${files[@]}" SHA256SUMS.txt

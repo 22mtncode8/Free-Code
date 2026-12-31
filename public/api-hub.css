@@ -1,0 +1,48 @@
+.api-hub {font-size:13px;overflow-wrap:anywhere;--api-gap:16px}
+.api-hub form {display:grid;gap:var(--api-gap);margin:0;padding:0;min-width:0}
+.api-hub fieldset {border:0;padding:0;margin:0;min-width:0}
+.api-hub legend,.api-hub .field {font-size:13px;font-weight:550;margin:0;padding:0}
+.api-hub legend {margin-bottom:7px}
+.api-hub .api-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+.api-hub .api-tier {grid-template-columns:repeat(3,minmax(0,1fr))}
+.api-options label {display:flex;position:relative;cursor:pointer;min-width:0}
+.api-options input {position:absolute;width:1px;height:1px;opacity:0}
+.api-options span {display:flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;padding:9px 5px;text-align:center;line-height:1.35;color:var(--sub);font-weight:550;flex:1;min-width:0;transition:background .15s,color .15s}
+.api-options label:hover span {background:var(--hover)}
+.api-options input:checked+span {color:var(--bg);background:var(--accent)}
+.api-options input:focus-visible+span {outline:2px solid var(--accent);outline-offset:1px}
+.api-hub .api-card {border-radius:14px;padding:14px 16px;display:grid;gap:11px;background:var(--soft);border:1px solid var(--line);min-width:0}
+.api-hub .api-inline {display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.api-hub .api-inline>.field {flex:1 1 200px;min-width:0}
+.api-hub .api-card strong {font-weight:600}
+.api-hub .api-address,.api-hub .api-note {display:flex;gap:7px;align-items:start;font-size:12px;line-height:1.5;color:var(--sub);margin:0}
+.api-hub .api-address {margin-top:7px}
+.api-hub .api-address svg,.api-hub .api-note svg {margin-top:2px}
+.api-hub #api-key {font-family:Consolas,monospace;letter-spacing:.08em}
+.api-hub input:not([type=checkbox],[type=radio]),.api-hub select {font-size:14px}
+.api-hub button {max-width:100%;font-size:13px;min-height:36px;font-weight:550}
+.api-hub .api-profile-actions {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.api-hub .api-profile-actions button {color:var(--body);font-size:12.5px;padding:4px 8px;min-height:31px;gap:6px}
+.api-hub .api-profile-actions button:first-child {margin-inline-start:-8px}
+.api-hub .api-label {font-size:13px;font-weight:550}
+.api-hub .api-label select {margin-top:6px}
+.api-hub .api-stack {display:grid;gap:8px;min-width:0}
+.api-hub .api-check {display:flex;gap:9px;align-items:start;line-height:1.5;color:var(--body);cursor:pointer}
+.api-hub .api-check input {flex:none;margin:2px 0 0}
+.api-hub .api-actions {display:flex;align-items:center;gap:8px;justify-content:end;flex-wrap:wrap}
+.api-hub .api-actions [data-action=api-list] {margin-inline-end:auto}
+.api-hub [role=status]:empty {display:none}
+.api-hub [role=status] {display:flex;align-items:center;gap:7px;font-size:13px;line-height:1.5}
+.api-hub [role=status].danger {border-inline-start:2px solid var(--accent);padding-inline-start:10px}
+.api-hub .api-heading {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.api-hub .api-model-row {align-items:end}
+.api-hub .api-model-row button {min-height:40px}
+@media (max-width:560px) {
+  .api-hub {--api-gap:13px}
+  .api-hub .api-options:not(.api-tier) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .api-hub .api-tier span {flex-direction:column;gap:4px;font-size:12px}
+  .api-hub .api-card {padding:12px}
+  .api-hub .api-actions button,.api-hub .api-model-row button {flex:1 0 100%}
+  .api-hub .api-profile-actions button {font-size:12px;padding:4px 6px}
+}
+@media (prefers-reduced-motion:reduce) {.api-options span {transition:none}}

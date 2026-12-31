@@ -1,0 +1,78 @@
+name: Publish Free Code site
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Use the site built for an existing release, e.g. v0.7.0. Leave empty to rebuild.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: free-code-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the exact site from a release
+        if: inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected vX.Y.Z' }
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern 'Free-Code-site.zip' --pattern 'SHA256SUMS.txt'
+          if ($LASTEXITCODE) { exit 1 }
+          $hash = (Get-FileHash -LiteralPath 'Free-Code-site.zip' -Algorithm SHA256).Hash
+          if ((Get-Content -LiteralPath SHA256SUMS.txt) -notcontains "$hash  Free-Code-site.zip") { throw 'Site checksum mismatch' }
+          Expand-Archive -LiteralPath 'Free-Code-site.zip' -DestinationPath 'dist/site'
+      - uses: actions/checkout@v7
+        if: inputs.release_tag == ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: inputs.release_tag == ''
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run release
+        if: inputs.release_tag == ''
+      # Keep the exact binaries used by Pages available for a manual Release.
+      # Rebuilding later may change ZIP timestamps and the SHA-256 digest.
+      - uses: actions/upload-artifact@v7
+        if: inputs.release_tag == ''
+        with:
+          name: Free-Code-release-files
+          path: |
+            dist/Free-Code-Setup-x64.exe
+            dist/Free-Code-win-x64.zip
+            dist/Free-Code-source.zip
+            dist/SHA256SUMS.txt
+            dist/Free-Code-site.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

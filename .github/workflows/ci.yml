@@ -1,0 +1,71 @@
+name: Free Code
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm run check
+      - run: npm test
+
+  portable:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run package
+      - name: Check packaged runtime and launcher
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath dist/Free-Code-win-x64.zip -DestinationPath dist/check
+          Set-Location 'dist/check/Free Code'
+          & ./node.exe --check src/start.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          [void][Reflection.AssemblyName]::GetAssemblyName((Resolve-Path 'Free Code.exe').Path)
+          & ./node.exe --input-type=module -e @'
+          import { startServer } from './src/server.mjs'
+          import { resolve } from 'node:path'
+          const instance = await startServer({ home: resolve('../test-profile') })
+          try {
+            for (const resource of ['/', '/app.mjs', '/style.css']) {
+              const response = await fetch(new URL(resource, instance.url))
+              if (!response.ok || !(await response.text()).length) throw Error(resource)
+            }
+          } finally {
+            await instance.close()
+          }
+          '@
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Free-Code-win-x64
+          path: |
+            dist/Free-Code-Setup-x64.exe
+            dist/Free-Code-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
