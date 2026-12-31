@@ -82,7 +82,17 @@ test('abort ends a running Node test and its child process', {timeout:14000},asy
     assert.ok(pid>1 && pid!==process.pid)
     controller.abort()
     await assert.rejects(pending,{name:'AbortError'})
-    assert.throws(()=>process.kill(pid,0),{code:'ESRCH'})
+    // The test runner can exit just before the OS reaps its child.
+    // Wait for that PID to disappear, but still fail on a surviving process.
+    for(let i=0;i<40;i++) {
+      try { process.kill(pid,0) }
+      catch (error) {
+        assert.equal(error.code,'ESRCH')
+        return
+      }
+      await new Promise(resolve=>setTimeout(resolve,25))
+    }
+    assert.fail('The test process survived cancellation')
   } finally {controller.abort()}
 })
 

@@ -4,7 +4,7 @@
 
 Free Code — бесплатный ИИ-помощник для кода, файлов, работы с компьютером и создания медиа. Версия 0.7.0 для Windows x64. В приложение входят 13 плагинов. Для локальной работы не нужны подписка, регистрация или оплата за токены. По желанию можно подключить [внешний API](docs/api.md) с собственным тарифом поставщика.
 
-[Скачать для Windows x64](https://github.com/22mtncode8/Free-Code/releases) · [Установка и обновление](docs/distribution.md) · [Исходники](https://github.com/22mtncode8/Free-Code) · [Лицензия MIT](LICENSE)
+[Сайт Free Code](https://22mtncode8.github.io/Free-Code/) · [Скачать установщик EXE](https://github.com/22mtncode8/Free-Code/releases/latest/download/Free-Code-Setup-x64.exe) · [Скачать ZIP](https://github.com/22mtncode8/Free-Code/releases/latest/download/Free-Code-win-x64.zip) · [Все выпуски и SHA-256](https://github.com/22mtncode8/Free-Code/releases) · [Установка и обновление](docs/distribution.md) · [Лицензия MIT](LICENSE)
 
 ![Главное окно Free Code](docs/free-code.png)
 
