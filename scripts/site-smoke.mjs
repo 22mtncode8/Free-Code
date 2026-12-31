@@ -103,6 +103,17 @@ async function checkDownloads(hash) {
   await preview.locator('#downloads[data-state=stale]').waitFor()
   assert.equal(await preview.locator('#download-number').textContent(),'1,235')
   assert.equal(await link.getAttribute('href'),'Free-Code-Setup-x64.exe')
+  // A new visitor with a blocked GitHub API should still see the verified
+  // deployment total and use the exact release files on GitHub.
+  await preview.evaluate(()=>localStorage.clear())
+  const cached=html.replace('id="downloads"','id="downloads" data-total="1235" data-release="v1.0.0"')
+  await preview.route('https://preview.invalid/',route=>route.fulfill({body:cached,contentType:'text/html; charset=utf-8'}))
+  await preview.route('https://api.github.com/**',route=>route.fulfill({status:403,headers:{'Access-Control-Allow-Origin':'*'}}))
+  await preview.reload()
+  await preview.locator('#downloads[data-state=stale]').waitFor()
+  assert.equal((await preview.locator('#download-number').textContent()).replace(/\D/g,''),'1235')
+  assert.equal(await link.getAttribute('href'),'https://github.com/test/free-code/releases/download/v1.0.0/Free-Code-Setup-x64.exe')
+  assert.equal(await preview.locator('.portable-link').getAttribute('href'),'https://github.com/test/free-code/releases/download/v1.0.0/Free-Code-win-x64.zip')
   await preview.close()
 }
 

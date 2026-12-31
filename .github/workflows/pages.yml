@@ -20,6 +20,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Fetch the exact site from a release
         if: inputs.release_tag != ''
         shell: pwsh
@@ -33,15 +40,12 @@ jobs:
           $hash = (Get-FileHash -LiteralPath 'Free-Code-site.zip' -Algorithm SHA256).Hash
           if ((Get-Content -LiteralPath SHA256SUMS.txt) -notcontains "$hash  Free-Code-site.zip") { throw 'Site checksum mismatch' }
           Expand-Archive -LiteralPath 'Free-Code-site.zip' -DestinationPath 'dist/site'
-      - uses: actions/checkout@v7
-        if: inputs.release_tag == ''
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        if: inputs.release_tag == ''
-        with:
-          node-version: 24
-          package-manager-cache: false
+      - name: Verify the release links and cache the public download total
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: node scripts/pages-stats.mjs
       - run: npm run release
         if: inputs.release_tag == ''
       # Keep the exact binaries used by Pages available for a manual Release.

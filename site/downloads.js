@@ -145,11 +145,17 @@ globalThis.freeCodeDownloads = (() => {
       const message = translate('stats'+state,defaultText[state])
       if (status.textContent!==message) status.textContent = message
     }
+    const {release,total}=box.dataset
+    const published=/^v\d+\.\d+\.\d+$/.test(release) && /^\d+$/.test(total) &&
+      Number.isSafeInteger(Number(total)) && /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(build.repository)
+    const releaseURL=published?'https://github.com/'+build.repository+'/releases/download/'+release+'/':''
     function link(primary) {
       const zip=state==='ready' && snapshot?.pages.flatMap(page=>page.assets).find(asset=>matchingURL(asset,zipBuild))
       for (const anchor of anchors) {
-        const url=anchor===portable ? zip && matchingURL(zip,zipBuild) : primary
-        anchor.href=url || (anchor===portable?'Free-Code-win-x64.zip':mainFile)
+        const file=anchor===portable?'Free-Code-win-x64.zip':mainFile
+        const url=(anchor===portable ? zip && matchingURL(zip,zipBuild) : primary) ||
+          (state==='stale' && releaseURL && releaseURL+file)
+        anchor.href=url || file
         if (url) {
           anchor.target='_blank'
           anchor.rel='noopener noreferrer'
@@ -193,6 +199,7 @@ globalThis.freeCodeDownloads = (() => {
         link(snapshot.url)
         try { localStorage.setItem(key,JSON.stringify(snapshot)) } catch { /* Memory cache only. */ }
       } catch(error) {
+        if (published && snapshot?.count==null) snapshot={count:Number(total),at:0,pages:[]}
         state = snapshot?.count!=null?'stale':'failed'
         refreshAt = Date.now()+poll
         lockedUntil = error.retryAt || 0

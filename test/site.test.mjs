@@ -128,6 +128,19 @@ test('repository and donation links use verified HTTPS destinations',()=>{
   assert.throws(()=>pageTemplate('{{unknown}}',info))
 })
 
+test('the Pages snapshot uses the GitHub total and requires matching binaries for both links',async()=>{
+  const {publishedStats}=await import('../scripts/pages-stats.mjs')
+  const templateHtml=pageTemplate(template,{...build,portableSha:info.sha,portableBytes:info.bytes})
+  const tag='v1.0.0'
+  const make=(name,id)=>({...asset,id,name,browser_download_url:'https://github.com/'+build.repository+'/releases/download/'+tag+'/'+name})
+  const assets=[make('Free-Code-Setup-x64.exe',2),make('Free-Code-win-x64.zip',3),make('Free-Code-site.zip',4)]
+  const html=await publishedStats(templateHtml,build.repository,tag,async()=>listing(assets))
+  assert.match(html,/data-release="v1.0.0" data-total="206"/)
+  await assert.rejects(publishedStats(templateHtml,build.repository,'v1.0.1',async()=>listing(assets)))
+  await assert.rejects(publishedStats(templateHtml,build.repository,tag,async()=>listing([assets[0],{...assets[1],size:99}])))
+  await assert.rejects(publishedStats(templateHtml,'other/repo',tag,async()=>listing(assets)))
+})
+
 test('catalog and actions are built from the installed application modules',()=>{
   const html=pageTemplate(template,info)
   assert.equal((html.match(/data-plugin="/g)||[]).length,catalog.length)
