@@ -66,7 +66,7 @@ function participants({model,routing}) {
 export function remoteRecipients({model,routing},pinned=false) {
   if (pinned) return ''
   const roles=routing?.enabled?[model,routing.analysis,routing.code,routing.vision]:[model]
-  const targets=roles.map(p=>p?.provider==='remote'?[p.profileId,p.cloudId||'',p.model,!!p.vision]:null)
+  const targets=roles.map(p=>p?.provider==='remote'?[p.profileId,p.cloudId||'',p.model,!!p.vision,...(p.cloudService?[p.cloudService]:[])]:null)
   return targets.some(Boolean)?JSON.stringify(targets):''
 }
 export const cloudInUse=config=>participants(config).some(profile=>profile.provider==='remote')

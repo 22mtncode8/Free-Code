@@ -141,6 +141,9 @@ export function prepareCloud(store,input) {
     return store.transaction(()=>{
       if(model.provider!=='remote') store.set('beforeApi',{model,
         routing:Object.values(routing).some(p=>p?.provider==='remote')?defaults.routing:routing})
+      const prior=store.get('cloudPlan')?.choices
+      if(prior)plan.choices=Object.fromEntries(Object.entries(prior).filter(([,service])=>
+        plan.routes.some(route=>route.service===service)))
       store.set('cloudPlan',plan)
       store.set('modelWelcome',true)
       return store.configure({model:cloudModel(plan),routing:{...defaults.routing,enabled:false},taskMode:'normal'})

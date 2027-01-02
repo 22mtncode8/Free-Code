@@ -10,19 +10,21 @@ const match=({service,model})=>options.find(m=>m.service===service && m.id===mod
 const info=(ru,en)=>'<p class="cloud-note">'+esc(tr(ru,en))+'</p>'
 const check=(id,ru,en)=>'<label class="cloud-check"><input id="'+id+'" type="checkbox" required><span>'+esc(tr(ru,en))+'</span></label>'
 
-function keyFields(s,quick=false) {
+function keyFields(s,first=false) {
   return '<div class="cloud-key-fields"><div class="cloud-key-row">'+
     '<label class="field">'+tr('Сервис','Service')+'<select id="cloud-service">'+
     cloudProviders.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label>'+
     '<label class="field"><span>'+tr('Ключ API','API key')+
     ' <a id="cloud-get" target="_blank" rel="noopener noreferrer">'+tr('Получить ключ','Get a key')+icon('arrow',14)+'</a></span>'+
     '<input id="cloud-key" type="password" dir="ltr" spellcheck="false" maxlength="8192" autocomplete="off" placeholder="••••••••••••"></label></div>'+
-    (quick?'<details><summary>'+tr('Назвать или добавить несколько ключей','Name a key or add multiple keys')+'</summary>':'')+
-    '<div class="cloud-key-row"><label class="field">'+tr('Название ключа','Key label')+
+    '<p class="cloud-note" id="cloud-access" hidden></p>'+
+    '<div class="cloud-key-row"><label class="field">'+tr('Название ключа (необязательно)','Key label (optional)')+
     '<input id="cloud-name" maxlength="100" autocomplete="off"></label>'+
-    button('cloud-add-key','plus',tr('Проверить и добавить ключ','Verify and add key'),'','secondary')+'</div>'+(quick?'</details>':'')+
-    info('Для проверки ключ отправляется выбранному сервису без сообщений чата.',
-      'Key verification sends the key to the selected service without any chat messages.')+
+    button('cloud-add-key','plus',tr('Добавить в список','Add to list'),'','secondary')+'</div>'+
+    (first?info('Для нескольких сервисов добавляйте ключи в список по одному. Для одного сервиса можно сразу нажать «Подключить облако».',
+      'For multiple services, add keys to the list one at a time. For one service, go straight to “Connect cloud”.'):'')+
+    info('Для запроса списка моделей ключ отправляется только выбранному сервису без сообщений чата.',
+      'Only the selected service receives the key to list models. No chat messages are sent.')+
     (s.remote.persistent?info('Windows шифрует ключ для вашей учётной записи.','Windows encrypts the key for your account.'):
       info('Ключ хранится только до закрытия приложения.','The key is kept only until Free Code closes.'))+'</div>'
 }
@@ -52,6 +54,7 @@ export function cloudMode(app) {
   const saved=()=>s.remote.cloud
   const active=()=>saved() && s.config.model.cloudId===saved().id
   const current=form=>panel.open && panel.contains(form)
+  const selectedServices=()=>[...new Set(draft.models.map(m=>provider(m.service)))]
   const serviceKeys=(service,model)=>profiles().filter(p=>draft.keys.has(p.id) &&
     cloudKeySupports(p,service,model)).map(p=>p.id)
   function clear() {
@@ -85,12 +88,16 @@ export function cloudMode(app) {
     clear()
     const first=!profiles().length
     modal('Модели',modelNav('cloud')+'<form id="cloud-plan">'+
-      '<div class="cloud-heading"><h3>'+tr('Бесплатные модели в облаке','Free cloud models')+'</h3>'+
+      '<div class="cloud-heading"><h3>'+tr('Облачные сервисы','Cloud services')+'</h3>'+
       (active()?button('cloud-off','',tr('Отключить облако','Disconnect cloud'),'','secondary'):'')+'</div>'+
-      info('Не нужно скачивать модели. Действуют лимиты сервисов. Непрерывный режим доступен только локально.',
-        'No model downloads. Service quotas apply. Continuous mode is local only.')+
+      info('Скачивать модели не нужно. Тарифы и лимиты зависят от сервиса. Непрерывный режим доступен только локально.',
+        'No model downloads. Each service sets its rates and limits. Continuous mode is local only.')+
       (first?keyFields(s,true):'<section class="cloud-profiles">'+listKeys()+
-        '<details><summary>'+tr('Добавить ключ','Add a key')+'</summary>'+keyFields(s)+'</details></section>')+
+        '<details><summary>'+icon('plus',16)+tr('Добавить сервис или ещё один ключ','Add a service or another key')+'</summary>'+keyFields(s)+'</details></section>')+
+      '<div role="status" aria-live="polite"></div>'+
+      '<p class="cloud-note" id="cloud-switch-help" hidden>'+
+      tr('В чате выберите «Авто» для переключения между сервисами при сбое или укажите один сервис, чтобы запросы шли только ему.',
+        'In chat, choose Auto to switch services on failure, or pick one service to send requests only to it.')+'</p>'+
       '<details id="cloud-queue" '+(first?'':'open')+'><summary><span>'+tr('Порядок моделей','Model order')+
       '</span><span id="cloud-summary"></span></summary>'+
       info('При лимите, недоступности или тайм-ауте Free Code попробует следующую выбранную модель. Если история не помещается, старые сообщения не войдут в этот запрос.',
@@ -99,14 +106,15 @@ export function cloudMode(app) {
       info('Для каждого сервиса можно выбрать до восьми ключей. Они чередуются и делят общую квоту.',
         'Select up to eight keys per service. Rotating keys does not raise a shared quota.')+'</details>'+
       '<div class="cloud-consent">'+
-      check('cloud-free','Я использую бесплатный аккаунт Groq. На платном тарифе сервис может списать средства.',
-        'I use a free Groq account. A paid plan may incur charges.')+
+      '<div id="cloud-recipients"></div>'+
+      check('cloud-free','Я использую бесплатный тариф или доступные кредиты выбранных сервисов. На платном тарифе возможны списания.',
+        'I use the selected services’ free tiers or credits. Paid accounts may incur charges.')+
       check('cloud-consent','Разрешаю выбранным сервисам получать запросы, историю, вложения, контекст проекта и результаты инструментов, включая снимки экрана.',
         'I allow the selected services to receive prompts, history, attachments, project context and tool results, including screenshots.')+
-      '</div><div role="status" aria-live="polite"></div><div class="actions">'+
+      '</div><div class="actions">'+
       button('recommend','monitor',tr('Локальные модели','Local models'),'','secondary')+
-      '<button class="primary" type="submit">'+(first?tr('Проверить и подключить','Verify and connect'):
-        active()?tr('Сохранить выбор','Save changes'):tr('Подключить облако','Connect cloud'))+'</button></div></form>','wide cloud-dialog')
+      '<button class="primary" type="submit">'+(active()?tr('Сохранить выбор','Save changes'):
+        tr('Подключить облако','Connect cloud'))+'</button></div></form>','wide cloud-dialog')
     const form=$('#cloud-plan')
     const key=$('#cloud-key',form)
     const service=$('#cloud-service',form)
@@ -115,11 +123,16 @@ export function cloudMode(app) {
     const free=$('#cloud-free',form)
     const submit=$('button[type=submit]',form)
     const add=$('[data-action=cloud-add-key]',form)
+    const unused=cloudProviders.find(p=>!profiles().some(row=>row.service===p.id))
+    if(unused) service.value=unused.id
     function fields() {
       const p=provider(service.value)
       key.value=keyName.value=''
       keyName.placeholder=p.name+' '+(1+profiles().filter(x=>x.service===p.id).length)
       $('#cloud-get',form).href=p.keysUrl
+      const note=$('#cloud-access',form)
+      note.textContent=p.accessNote?tr(p.accessNote.ru,p.accessNote.en):''
+      note.hidden=!note.textContent
       if(first) draft.models=options.filter(m=>m.service===p.id)
     }
     function available() {
@@ -138,7 +151,12 @@ export function cloudMode(app) {
       }
       const pool=available()
       draft.models=draft.models.filter(m=>pool.includes(m))
-      free.closest('label').hidden=free.disabled=!draft.models.some(m=>m.service==='groq')
+      const selected=selectedServices()
+      free.closest('label').hidden=free.disabled=!selected.some(p=>p.freeTierRequired)
+      $('#cloud-switch-help',form).hidden=selected.length<2
+      $('#cloud-recipients',form).textContent=selected.length?
+        tr('Получатели','Recipients')+' · '+selected.map(p=>p.name).join(', '):
+        tr('Выберите ключ и модель','Select a key and a model')
       $('#cloud-models',form).innerHTML=modelRows(pool,draft.models)
       $('#cloud-summary',form).textContent=draft.models.map(m=>m.name).join(' → ') ||
         tr('Выберите ключ и модель','Select a key and a model')
@@ -233,13 +251,13 @@ export function cloudMode(app) {
   }
   function connect(form) {
     const first=!profiles().length
-    const groq=draft.models.some(m=>m.service==='groq')
-    if(!draft.models.length || !$('#cloud-consent',form).checked || (groq && !$('#cloud-free',form).checked)) return
+    const freeTier=$('#cloud-free',form).checked
+    if(!draft.models.length || !$('#cloud-consent',form).checked || (selectedServices().some(p=>p.freeTierRequired) && !freeTier)) return
     if(!first && $('#cloud-key',form).value.trim()) return
     return busy(form,async signal=>{
       if(first) await addKey(form,signal)
       const routes=draft.models.map(m=>({service:m.service,model:m.id,keyIds:serviceKeys(m.service,m.id)}))
-      try { await api('cloudConnect',{routes,consent:true,freeTier:groq},signal) }
+      try { await api('cloudConnect',{routes,consent:true,freeTier},signal) }
       finally { await app.refresh() }
       if(current(form) && !signal.aborted) {close();notify(tr('Облако подключено','Cloud connected'))}
     })

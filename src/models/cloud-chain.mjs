@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { check } from '../validate.mjs'
 import { parseCall } from '../skills.mjs'
-import { cloudKeySupports, cloudProviders, cloudSpec } from '../../public/cloud-catalog.mjs'
+import { cloudChatConfig, cloudKeySupports, cloudProviders, cloudSpec } from '../../public/cloud-catalog.mjs'
 import { profileId } from './remote-config.mjs'
 import { streamRemote } from './remote-transport.mjs'
 
@@ -17,7 +17,8 @@ export function cloudPlan({routes,consent,freeTier},profiles) {
   const seen=new Set(),pools=new Map()
   const plan=routes.map(({service,model,keyIds})=>{
     check(cloudSpec(service,model),'Модель не входит в бесплатный облачный каталог')
-    check(service!=='groq' || freeTier===true,'Подтвердите бесплатный тариф Groq')
+    const provider=cloudProviders.find(p=>p.id===service)
+    check(!provider.freeTierRequired || freeTier===true,'Подтвердите бесплатный тариф '+provider.name)
     const pair=service+'/'+model
     check(!seen.has(pair),'Удалите повторяющуюся модель')
     seen.add(pair)
@@ -50,8 +51,23 @@ export function cloudModel(plan) {
 export function cloudStatus(store) {
   const plan=store.get('cloudPlan')
   if(!plan)return null
-  return {id:plan.id,routes:plan.routes.map(({service,model,keyIds})=>({service,model,keyIds})),
+  return {id:plan.id,routes:plan.routes.map(({service,model,keyIds})=>({service,model,keyIds})),choices:plan.choices||{},
     active:store.config().model.cloudId===plan.id}
+}
+
+export function selectCloudService(store,{chat,cloudId,service,previous}) {
+  const row=store.chat(chat)
+  const plan=store.get('cloudPlan')
+  check(plan && plan.id===cloudId && store.projectConfig(row.project).model.cloudId===plan.id,changed)
+  const choices={...plan.choices}
+  check((choices[row.id]||'auto')===previous,changed)
+  if(service==='auto')delete choices[row.id]
+  else {
+    check(plan.routes.some(r=>r.service===service && cloudSpec(service,r.model)),changed)
+    choices[row.id]=service
+  }
+  store.set('cloudPlan',{...plan,choices})
+  return true
 }
 
 // One byte per possible text token is deliberately conservative across BPE
@@ -104,16 +120,22 @@ export function cloudWindow(messages,context,output,turnStart,historyTools=[]) {
 }
 
 function verifyActive(store,config,id) {
-  const current=store.config().model
+  const plan=store.get('cloudPlan')
+  const current=cloudChatConfig(store.config(),plan,config.cloudChatId).model
   check(id && config.cloudId===id && current.provider==='remote' && current.cloudId===id &&
-    current.profileId===config.profileId && current.model===config.model && store.get('cloudPlan')?.id===id,changed)
+    current.cloudService===config.cloudService && current.profileId===config.profileId && current.model===config.model && plan?.id===id,changed)
+}
+
+function activePlan(store,config) {
+  const plan=store.get('cloudPlan')
+  verifyActive(store,config,plan?.id)
+  return config.cloudService ? {...plan,routes:plan.routes.filter(r=>r.service===config.cloudService)} : plan
 }
 
 // A text-only primary route must not be presented as the recipient of a
 // screenshot. List every eligible fallback, including routes now on hold.
 export function cloudVisionRecipients(store,config) {
-  const plan=store.get('cloudPlan')
-  verifyActive(store,config,plan?.id)
+  const plan=activePlan(store,config)
   const primary=cloudModel(plan)
   check(primary.vision && primary.profileId===config.profileId && primary.model===config.model,changed)
   return plan.routes.filter(r=>cloudSpec(r.service,r.model).vision).map(({service,model})=>({service,model}))
@@ -166,7 +188,7 @@ function putOnHold(store,route,error,now) {
   return true
 }
 
-function payload(spec,config,effort,messages) {
+function payload(service,spec,config,effort,messages) {
   const context=Math.min(config.context,spec.context)
   const cap=config.outputLimit || config.maxTokens || (config.benchmark?64:8192)
   const output=Math.min(spec.output,Math.max(1,Math.floor(context/3)),Math.max(1,Math.floor(cap)))
@@ -175,10 +197,20 @@ function payload(spec,config,effort,messages) {
   const json={model:spec.id,messages:input.messages,stream:true}
   if(spec.efforts.includes(level)) json.reasoning_effort=level
   if(spec.reasoningSwitch) json.reasoning={enabled:level==='high'}
-  if(spec.id.startsWith('openai/gpt-oss-')) json.max_completion_tokens=output
-  else {
-    json.max_tokens=output
-    json.provider={max_price:{prompt:0,completion:0,request:0,image:0}}
+  if(service==='groq') json.max_completion_tokens=output
+  else json.max_tokens=output
+  if(service==='openrouter') json.provider={max_price:{prompt:0,completion:0,request:0,image:0}}
+  if(service==='nvidia') {
+    json.temperature=0.3
+    // Nemotron expects alternating user/assistant turns. Tool feedback can
+    // follow a user message. Leave the original history intact for fallback.
+    json.messages=[]
+    for(const message of input.messages) {
+      const last=json.messages.at(-1)
+      if(last?.role===message.role && typeof last.content==='string' && typeof message.content==='string') {
+        json.messages[json.messages.length-1]={...last,content:last.content+'\n\n'+message.content}
+      } else json.messages.push(message)
+    }
   }
   return {json,context,trimmed:input.trimmed}
 }
@@ -187,8 +219,7 @@ function payload(spec,config,effort,messages) {
 // parser receives only a complete successful attempt, including if a
 // provider failed halfway through a streamed tool request.
 export async function cloudChat({store,config,messages,onToken,onRuntime,signal,connect,stream=streamRemote,now=Date.now}) {
-  const plan=store.get('cloudPlan')
-  verifyActive(store,config,plan?.id)
+  const plan=activePlan(store,config)
   const primary=cloudModel(plan)
   check(primary.profileId===config.profileId && primary.model===config.model,changed)
   const images=messages.some(m=>Array.isArray(m.content) && m.content.some(p=>p.type==='image_url'))
@@ -204,7 +235,7 @@ export async function cloudChat({store,config,messages,onToken,onRuntime,signal,
     check(spec,changed)
     if(images && !spec.vision)continue
     let request
-    try { request=payload(spec,config,effort,messages) }
+    try { request=payload(service,spec,config,effort,messages) }
     catch(error) {
       if(!error.cloudContext)throw error
       sizeError=error

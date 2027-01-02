@@ -12,6 +12,7 @@ import { Assistant, context } from './assistant.mjs'
 import { customSkill, parseSkill, skillText } from './skills.mjs'
 import { defaults, modelSettings, permissions, settings } from './settings.mjs'
 import { checkRemoteChange, prepareCloud, remoteAction, remoteState } from './models/remote.mjs'
+import { selectCloudService } from './models/cloud-chain.mjs'
 import { mediaCatalog, downloadMedia } from './models/media-library.mjs'
 import { activeMedia } from './models/media-inference.mjs'
 import { enginePlan, prepareEngine, runEngine } from './engines/isolate.mjs'
@@ -192,6 +193,12 @@ export class API {
       }
       case 'telegramDisconnect': return this.telegram.disconnect()
       case 'cloudKey': case 'apiSave': case 'apiRemove': case 'apiModels': return remoteAction(s,input,signal)
+      case 'cloudService': {
+        signal?.throwIfAborted()
+        check(!this.transferring && !this.maintenance && !this.agent.active.has(input.chat),
+          'Дождитесь завершения задачи в этом чате.')
+        return selectCloudService(s,input)
+      }
       case 'cloudConnect': {
         check(!this.transferring && !this.maintenance && !this.agent.active.size,'Сначала остановите выполняющиеся задачи')
         signal?.throwIfAborted()
@@ -478,7 +485,7 @@ export class API {
     if (op === 'run') {
       check(!this.maintenance,'Дождитесь окончания загрузки')
       const project=this.store.chat(input.chat).project
-      const recipients=remoteRecipients(this.store.projectConfig(project))
+      const recipients=remoteRecipients(this.store.projectConfig(project,input.chat))
       check((input.expectedRemote??'')===recipients,
         'Список получателей изменился. Проверьте выбранную модель и отправьте сообщение заново.')
       return this.agent.run(input, send, signal)

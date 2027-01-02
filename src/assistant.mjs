@@ -371,9 +371,9 @@ export class Assistant {
       const raw = string(input.text, 'Запрос', 64000).trim()
       const attachments = input.attachments || []
       check(Array.isArray(attachments) && attachments.length <= 6, 'Прикрепите до 6 файлов')
-      const base = store.projectConfig(row.project)
+      const base = store.projectConfig(row.project,row.id)
       ctx.matchesModel=()=>{
-        const live=store.projectConfig(row.project)
+        const live=store.projectConfig(row.project,row.id)
         return isDeepStrictEqual(base.model,live.model) && isDeepStrictEqual(base.routing,live.routing)
       }
       const config={...base}
@@ -913,7 +913,7 @@ export class Assistant {
           let illustration,actionRoom=policy.actions-step-1,artChecked=false,artRetried=false
           const canInspect=()=>{
             if (ctx.telegram || !canSeeDraft(config,preferences)) return false
-            const live=store.projectConfig(ctx.projectId)
+            const live=store.projectConfig(ctx.projectId,row.id)
             return isDeepStrictEqual(profileFor(live,'vision'),config.model) &&
               canSeeDraft({...live,model:config.model},live.instructions+'\n'+text)
           }
@@ -1059,7 +1059,7 @@ export class Assistant {
                 actionRoom--
                 const capture=visualReview && withImages
                 const views=await draftViews(receive=>measure(draft,capture?receive:undefined),probeDataSwitches)
-                const live=store.projectConfig(ctx.projectId)
+                const live=store.projectConfig(ctx.projectId,row.id)
                 if (!views || !isDeepStrictEqual(profileFor(live,'analysis'),analysis.model) ||
                     capture && !canSeeDraft({...live,model:analysis.model},live.instructions+'\n'+text)) return
                 let before=views.report

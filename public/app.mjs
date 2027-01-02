@@ -16,7 +16,7 @@ import { taskModes, efforts } from './choices.mjs'
 import { ideas } from './ideas.mjs'
 import { apiHub } from './api-hub.mjs'
 import { cloudMode } from './cloud-mode.mjs'
-import { cloudProviders, cloudSpec } from './cloud-catalog.mjs'
+import { cloudChatConfig, cloudProviders, cloudSpec } from './cloud-catalog.mjs'
 import { modelLibrary } from './model-library.mjs'
 import { capability, remoteRecipients } from './capabilities.mjs'
 import { modesFor, timeDialog, planProgress, planElapsed } from './continuous-ui.mjs'
@@ -192,16 +192,19 @@ function summary(m) {
 }
 const routeNames={default:'Основная модель',code:'Код',analysis:'Анализ',vision:'Распознавание изображений',image:'Графика',fallback:'Резервная модель'}
 function cloudText(ru,en) { return locale()==='ru'?ru:en }
+const chatConfig=id=>cloudChatConfig(s.config,s.remote?.cloud,id)
+const chatServices=()=>[...new Set(s.remote?.cloud?.routes.map(r=>r.service))]
+const serviceName=id=>cloudProviders.find(p=>p.id===id)?.name||id
 function modelStatus() {
   const {pin,pinProvider,pinMissing}=project()
   const selected=pin && [s.config.model,...Object.values(s.config.routing)].find(item=>
-    item?.provider===pinProvider && (item.model || item.gguf)===pin) || s.config.model
+    item?.provider===pinProvider && (item.model || item.gguf)===pin) || chatConfig(s.id).model
   const active=tasks.get(s.id)?.route
   const route=active?.model && active.role!=='image'?active:null
   const model=route||selected
   const remote=!!(model.cloud || model.remote || model.provider==='remote')
   const cloud=!pinMissing && (model.cloud || (remote && selected.cloudId && !model.remote))
-  const service=cloud && (model.service || s.remote?.cloud?.routes?.[0]?.service)
+  const service=cloud && (model.service || selected.cloudService || s.remote?.cloud?.routes?.[0]?.service)
   // The free router can return a specific model whose native controls were
   // never sent. Its actual ID belongs in the label, its request ID in help.
   const help=cloud?cloudEffortHelp(cloudSpec(service,model.requestedModel||model.model)):''
@@ -219,14 +222,17 @@ function renderModelStatus() {
   }
   if(project().pinMissing)return
   const button=$('#model')
-  button.dataset.action=cloud?'cloud-mode':'models'
+  const multiple=cloud && chatServices().length>1
+  button.dataset.action=multiple?'cloud-picker':cloud?'cloud-mode':'models'
   button.classList.toggle('remote',remote)
-  const flag=cloud?cloudText('Облако','Cloud'):'API'
+  const flag=multiple?(!route && !model.cloudService?cloudText('Авто','Auto'):serviceName(service).split(' (')[0]):
+    cloud?cloudText('Облако','Cloud'):'API'
   const label=cloudSpec(service,model.model)?.name||shortModel(model)
   button.innerHTML=icon(remote?'globe':'cpu',17)+(remote?'<b class="provider-flag">'+flag+'</b>':'')+'<span>'+esc(label)+'</span>'+icon('down',13)
   const engine={ollama:'Ollama',llama:'llama.cpp',directml:'DirectML',openai:t('Локальный API'),remote:t('Используется внешний API'),
     disk:cloudText('С диска','Disk inference'),transformers:'Transformers'}[model.provider]||model.provider
-  button.title=route?routeName(route):[shortModel(model),engine,Number(model.context).toLocaleString(locale())+' '+t('токенов')].filter(Boolean).join(' · ')
+  button.title=route?routeName(route):[cloud&&serviceName(service),shortModel(model),engine,Number(model.context).toLocaleString(locale())+' '+t('токенов')].filter(Boolean).join(' · ')
+  if(multiple)button.title+=' · '+cloudText('Сменить сервис для этого чата','Switch service for this chat')
   button.setAttribute('aria-label',button.title)
 }
 function cloudEffortHelp(spec) {
@@ -578,7 +584,7 @@ async function submit(text,files,options={},queued) {
   const source=s.projects.find(p=>p.id===s.chats.find(c=>c.id===id)?.project)
   if(source?.pinMissing) throw Error(cloudText('Выберите модель проекта или снимите закрепление.',
     'Choose a project model or unpin it before sending.'))
-  const expectedRemote=remoteRecipients(s.config,!!source?.pin)
+  const expectedRemote=remoteRecipients(chatConfig(id),!!source?.pin)
   const task={label:'Подготовка…',text:'',queued:queued?.id}
   let clock,submitted,emptyDraft
   tasks.set(id,task)
@@ -670,6 +676,37 @@ async function submit(text,files,options={},queued) {
   }
 }
 
+function cloudPicker(_,el) {
+  const plan=s.remote.cloud,chat=s.id
+  const selected=plan.choices?.[chat]||'auto'
+  const busy=tasks.has(chat)||s.active?.includes(chat)
+  const services=chatServices()
+  const options=['auto',...services].map(id=>{
+    const active=id===selected
+    const label=id==='auto'?cloudText('Авто · с резервом','Auto · with fallback'):serviceName(id)
+    const detail=id==='auto'?services.map(serviceName).join(' → '):plan.routes.filter(r=>r.service===id)
+      .map(r=>cloudSpec(id,r.model)?.name||r.model).join(' → ')
+    return '<button type="button" role="menuitemradio" aria-checked="'+active+'" data-action="cloud-select" data-id="'+esc(id)+'"'+
+      (busy?' disabled':'')+'>'+icon(id==='auto'?'repeat':'globe',17)+'<span><strong>'+esc(label)+'</strong><small>'+
+      esc(detail)+'</small></span>'+(active?icon('check',16):'')+'</button>'
+  })
+  menu(el,'<div class="option-menu cloud-picker" role="menu">'+
+    '<p class="hint">'+esc(busy?cloudText('Дождитесь завершения ответа.','Wait for the reply to finish.'):
+      cloudText('Выбранный сервис получит запросы и историю этого чата. В режиме «Авто» возможна передача резервным сервисам.',
+        'The selected service receives requests and chat history. Auto can also send them to fallback services.'))+'</p>'+
+    options.join('')+button('cloud-mode','settings',cloudText('Настроить сервисы','Manage services'))+'</div>')
+  const box=$('#popover .cloud-picker')
+  Object.assign(box.dataset,{chat,cloudId:plan.id,previous:selected})
+  if(!busy) $('button[aria-checked=true]',box)?.focus()
+}
+async function selectCloud(service,el) {
+  const {chat,cloudId,previous}=el.closest('.cloud-picker').dataset
+  if(chat!==s.id || service===previous)return
+  try { await api('cloudService',{chat,cloudId,previous,service}) }
+  finally {await refresh()}
+  if(s.id===chat)prompt.focus()
+}
+
 function optionMenu(el,choices,key,action) {
   const help=key==='effort'?modelStatus().help:''
   const tip=key==='effort'?'<p class="hint" data-model-effort'+(help?'':' hidden')+'>'+esc(help)+'</p>':''
@@ -727,6 +764,7 @@ const actions={
   ...queue.actions,enqueue,
   ...wizard.actions,...cloud.actions,...prefs.actions,...store.actions,...explorer.actions,...remoteHub.actions,...library.actions,
   ...updates.actions,
+  'cloud-picker':cloudPicker,'cloud-select':selectCloud,
   'stop-python-window':async id=>{
     await api('stopPythonWindow',{project:id})
     await windowStatus(s)

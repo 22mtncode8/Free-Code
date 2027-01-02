@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { cloudChatConfig } from '../public/cloud-catalog.mjs'
 import path from 'node:path'
 import { mkdir, realpath } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -144,10 +145,10 @@ class Store {
     const available=[config.model,...['code','analysis','vision'].map(key=>config.routing[key])]
     return available.find(item=>item && JSON.stringify(item)===JSON.stringify(pin))
   }
-  projectConfig(project) {
+  projectConfig(project,chat) {
     const config=this.config()
     const pin=this.get('pin:'+project)
-    if (!pin) return config
+    if (!pin) return chat && config.model.cloudId ? cloudChatConfig(config,this.get('cloudPlan'),chat) : config
     const model=this.pinnedModel(config,pin)
     check(model,'Закреплённая модель изменилась. Выберите её заново или снимите закрепление.')
     check(model.provider!=='remote','Для закрепления выберите локальную модель или снимите закрепление.')

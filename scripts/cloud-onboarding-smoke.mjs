@@ -24,10 +24,11 @@ https.request=(url,options,resolve)=>{
   req.setTimeout=()=>{}
   req.end=body=>{
     const host=new URL(url).hostname
-    assert.ok(['openrouter.ai','api.groq.com'].includes(host))
-    const service=host==='openrouter.ai'?'openrouter':'groq'
+    const service={'openrouter.ai':'openrouter','api.groq.com':'groq',
+      'generativelanguage.googleapis.com':'google','api.z.ai':'zai','integrate.api.nvidia.com':'nvidia'}[host]
+    assert.ok(service)
     const auth=options.headers.Authorization
-    assert.match(auth,/^Bearer fixture-(denied|accepted[0-2])$/)
+    assert.match(auth,/^Bearer fixture-(denied|accepted[0-5])$/)
     calls.push(url)
     let status=200,headers={},data
     if(auth==='Bearer fixture-denied') {
@@ -36,6 +37,7 @@ https.request=(url,options,resolve)=>{
     } else if(url.endsWith('/key')) data=JSON.stringify({data:{is_free_tier:true}})
     else if(url.endsWith('/models')) {
       const models=cloudProviders.find(p=>p.id===service).models.map(m=>({id:m.id}))
+      if(service==='google')for(const model of models)model.id='models/'+model.id
       // The second OpenRouter key has access to Gemma only.
       if(auth==='Bearer fixture-accepted1') models.shift()
       data=JSON.stringify({data:[...models,{id:'paid/not-eligible'}]})
@@ -122,6 +124,7 @@ try {
   }
   async function pane() {
     await page.click('#model')
+    if(await page.locator('#popover .cloud-picker:visible').count())await page.click('#popover [data-action=cloud-mode]')
     if(!await page.locator('#cloud-plan').count()) await click('cloud-mode')
     await wait('#cloud-plan')
   }
@@ -331,8 +334,58 @@ try {
   assert.deepEqual(api.store.get('pin:'+project),pin)
   await page.click('#model')
   await page.click('#popover [data-action=pin-model][data-id=auto]')
-  await wait('#model[data-action=cloud-mode]')
+  await wait('#model[data-action=cloud-picker]')
   assert.equal(api.store.get('pin:'+project),null)
+  await pane()
+  for(const service of ['google','zai','nvidia']) {
+    const count=profiles().length
+    await page.click('.cloud-profiles summary')
+    await page.selectOption('#cloud-service',service)
+    await page.fill('#cloud-key','fixture-accepted'+count)
+    await click('cloud-add-key')
+    await wait('.cloud-profile:nth-of-type('+(count+1)+')')
+  }
+  await page.check('#cloud-free')
+  await page.check('#cloud-consent')
+  await page.click(submit)
+  await closed()
+  const originalChat=api.store.chats()[0].id
+  for(const width of [320,390,768,1280]) {
+    await page.setViewportSize({width,height:760})
+    await page.click('#model')
+    await wait('.cloud-picker')
+    assert.equal(await page.locator('.cloud-picker [data-action=cloud-select]').count(),6)
+    assert.ok(await page.locator('#popover').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    if(shots)await page.screenshot({path:path.join(shots,'picker-'+width+'.png')})
+    await page.keyboard.press('Escape')
+  }
+  await page.fill('#prompt','Проверка черновика')
+  for(const service of ['google','zai','nvidia']) {
+    await page.click('#model')
+    await page.click('#popover [data-action=cloud-select][data-id='+service+']')
+    const provider=cloudProviders.find(p=>p.id===service)
+    await wait('#model:has-text("'+provider.models[0].name+'")')
+    assert.equal(saved().choices[originalChat],service)
+    if(service==='google')assert.equal(await page.inputValue('#prompt'),'Проверка черновика')
+    const replyIndex=await page.locator('.message.assistant:has-text("Ответ резервной модели")').count()
+    await page.fill('#prompt','Запрос '+service)
+    await page.click('#send')
+    await page.locator('.message.assistant:has-text("Ответ резервной модели")').nth(replyIndex).waitFor()
+    assert.equal(requests.at(-1).service,service)
+    assert.equal(requests.at(-1).payload.provider,undefined)
+    assert.match(JSON.stringify(requests.at(-1).payload.messages),/Ответ резервной модели/)
+  }
+  assert.deepEqual(requests.map(r=>r.service),['openrouter','groq','groq','google','zai','nvidia'])
+  await page.reload()
+  await wait('#model:has-text("NVIDIA NIM")')
+  await page.click('[data-action=new-chat][data-id="'+project+'"]')
+  await wait('#model:has-text("Авто")')
+  await page.click('[data-action=select][data-id="'+originalChat+'"]')
+  await wait('#model:has-text("NVIDIA NIM")')
+  await page.click('#model')
+  await page.click('#popover [data-action=cloud-select][data-id=auto]')
+  await wait('#model:has-text("Авто")')
+  assert.equal(saved().choices[originalChat],undefined)
   await pane()
   await click('cloud-off')
   await page.waitForSelector('[data-action=cloud-off]',{state:'detached'})

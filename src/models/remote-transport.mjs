@@ -81,9 +81,12 @@ export async function fetchModels(profile,signal) {
     check(Array.isArray(result.data),'API')
     const names=new Set()
     for(const entry of result.data) {
-      const name=entry?.id
-      if(typeof name==='string' && name.trim() && name.length<=512 &&
-        !/[\x00-\x1f\x7f]/.test(name) && !name.includes(profile.key)) names.add(name.trim())
+      const id=entry?.id
+      if(typeof id!=='string' || id.length>512 || /[\x00-\x1f\x7f]/.test(id) || id.includes(profile.key)) continue
+      // Gemini's OpenAI model list can include the resource prefix, while
+      // chat completions and the cloud allowlist use the bare model ID.
+      const name=profile.service==='google'?id.trim().replace(/^models\//,''):id.trim()
+      if(name && name===name.trim()) names.add(name)
     }
     return Array.from(names,name=>({name}))
   } catch(error) { throw failure(error,signal) }

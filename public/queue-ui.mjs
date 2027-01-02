@@ -1,6 +1,7 @@
 import { $, area, ib, icon, button, close, modal, panel, esc, submit, failure } from './ui.mjs'
 import { t, locale } from './i18n.mjs'
 import { remoteRecipients } from './capabilities.mjs'
+import { cloudChatConfig } from './cloud-catalog.mjs'
 import { MessageQueue, creationTarget } from './queue.mjs'
 
 export function queueUI({s,tasks,run,interrupt}) {
@@ -9,7 +10,7 @@ export function queueUI({s,tasks,run,interrupt}) {
   // A queued message can outlive a settings change. Never persist models
   // or consent in sessionStorage. Reloaded items always start paused.
   const recipients=new WeakMap()
-  const target=item=>remoteRecipients(s.config,!!s.projects.find(p=>p.id===item.project)?.pin)
+  const target=item=>remoteRecipients(cloudChatConfig(s.config,s.remote?.cloud,item.chat),!!s.projects.find(p=>p.id===item.project)?.pin)
   const changed=item=>recipients.has(item) && recipients.get(item)!==target(item)
   function remember(chat) {
     for(const item of queue.list(chat))recipients.set(item,target(item))

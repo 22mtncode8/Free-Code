@@ -24,7 +24,7 @@
 .welcome-action {margin-top:auto;font-size:14px;font-weight:600;justify-content:space-between;width:100%}
 .welcome-bottom {justify-content:space-between;color:var(--sub);font-size:13px;margin-top:18px}
 .welcome-bottom button {flex:none}
-#cloud-plan {display:grid;gap:13px;font-size:13.5px;line-height:1.45}
+#cloud-plan {display:grid;grid-template-columns:minmax(0,1fr);gap:13px;font-size:13.5px;line-height:1.45}
 #cloud-plan :is(h3,.field,.actions,p,details,summary) {margin:0}
 #cloud-plan h3 {font-size:17px;font-weight:610;letter-spacing:-.25px}
 .cloud-heading,.cloud-model-row,.cloud-profile,#cloud-queue summary,.cloud-check,.cloud-key-row,.cloud-key-row .field>span {display:flex;align-items:center;gap:10px}
@@ -35,14 +35,19 @@
 #cloud-plan input[type=checkbox] {flex:none;margin:3px 0 0;width:16px;height:16px}
 #cloud-plan input[disabled] {cursor:default}
 #cloud-plan .cloud-consent {display:grid;gap:10px}
+#cloud-recipients {font-weight:550;overflow-wrap:anywhere}
+#cloud-plan #cloud-switch-help {border-inline-start:3px solid var(--edge);padding-inline-start:12px;color:var(--body)}
 #cloud-plan .cloud-key-fields,#cloud-plan .cloud-profiles,#cloud-queue {
   padding:15px 16px;border:1px solid var(--line);border-radius:13px;background:var(--bg)
 }
 #cloud-plan .cloud-key-fields {display:grid;gap:10px}
 #cloud-plan .cloud-profiles .cloud-key-fields {border:0;padding:12px 0 0}
 #cloud-plan .cloud-profiles details {margin-top:8px}
+#cloud-plan .cloud-profiles summary {display:flex;align-items:center;gap:7px;min-height:38px;border:1px dashed var(--edge);border-radius:9px;padding:8px 12px}
+#cloud-plan .cloud-profiles summary:hover {background:var(--soft)}
+#cloud-plan .cloud-profiles summary svg {flex:none}
+#cloud-plan .cloud-profiles details[open] summary svg {transform:rotate(45deg)}
 .cloud-key-row {align-items:end;gap:14px}
-.cloud-key-fields details .cloud-key-row {margin-top:10px}
 .cloud-key-row .field {flex:1;min-width:0}
 .cloud-key-row .field:first-child {flex:.8}
 .cloud-key-row .field:only-of-type {flex:1}

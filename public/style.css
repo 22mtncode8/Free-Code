@@ -277,6 +277,10 @@ details>summary {cursor:pointer}
 .option-menu button strong {font-weight:580}
 .option-menu button:first-child {margin:0}
 .option-menu small {line-height:1.42}
+.cloud-picker span {min-width:0;overflow-wrap:anywhere}
+.cloud-picker .hint {margin:5px 10px 7px;line-height:1.45}
+.cloud-picker [data-action=cloud-mode] {border-top:1px solid var(--edge);margin-top:3px}
+#model[data-action=cloud-picker] .provider-flag {flex:none;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .effort-level {border:0;margin:20px 0 15px;min-width:0;padding:0}
 .effort-level legend {font-size:14px;font-weight:600;padding:0;margin-bottom:8px}
 .effort-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:4px}
