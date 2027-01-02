@@ -66,7 +66,10 @@ test('a fresh explicit directory enables local source mode for GUI or export onl
   await mkdir(path.join(home,'chess'))
   assert.equal(await resolve(game),undefined)
 })
-test('new project source generation still requires normal write approval on the exact original path',async t=>{
+const newProjects=['Сделай на Python анимацию. Сохрани готовую анимацию в папку demo-play, открой её.']
+// Only Windows registers terminal.openPython for launching a GUI.
+if(process.platform==='win32')newProjects.push('Сделай игру на Python в папке demo-play и открой игру.')
+for(const request of newProjects)test('new project source generation still requires normal write approval on the exact original path: '+request,async t=>{
   const home=await mkdtemp(path.join(os.tmpdir(),'fc-py-natural-'))
   const store=await openStore(home,{...config,mode:'agent',effort:'high',routing:{enabled:false},projectContext:false,
     permissions:{write:'ask',shell:'ask',read:'allow',launch:'ask'}})
@@ -77,7 +80,7 @@ test('new project source generation still requires normal write approval on the 
     if(messages[0].content.startsWith('You write one complete'))return source
     return '{"blocked":"unexpected"}'
   })
-  await agent.run({chat:store.chats()[0].id,text:'Сделай игру на Python в папке demo-play и открой игру.',plain:true},e=>{
+  await agent.run({chat:store.chats()[0].id,text:request,plain:true},e=>{
     if(e.type==='approval') {seen.push(e.call);agent.approvals.decide(e.id,false)}
   },AbortSignal.timeout(20000))
   assert.deepEqual(seen,[{tool:'files.create',args:{path:'demo-play/main.py',content:source+'\n'}}])

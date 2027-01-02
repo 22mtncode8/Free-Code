@@ -13,7 +13,11 @@ import {setLanguage} from '../public/i18n.mjs'
 
 globalThis.location={hash:''}
 globalThis.document={querySelector:()=>({addEventListener(){}})}
+const storage=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage')
+Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>null}})
 const {modesFor,continuousNotice}=await import('../public/continuous-ui.mjs')
+if(storage)Object.defineProperty(globalThis,'sessionStorage',storage)
+else delete globalThis.sessionStorage
 delete globalThis.location
 delete globalThis.document
 

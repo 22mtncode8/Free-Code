@@ -48,6 +48,9 @@ jobs:
         run: node scripts/pages-stats.mjs
       - run: npm run release
         if: inputs.release_tag == ''
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
       # Keep the exact binaries used by Pages available for a manual Release.
       # Rebuilding later may change ZIP timestamps and the SHA-256 digest.
       - uses: actions/upload-artifact@v7

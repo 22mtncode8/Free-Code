@@ -46,6 +46,10 @@ jobs:
           if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag and package.json do not match' }
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - run: npm run release
+        # Use the same canonical fixture directory as the test matrix.
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
       - run: node scripts/release-notes.mjs
       - uses: actions/upload-artifact@v7
         with:
