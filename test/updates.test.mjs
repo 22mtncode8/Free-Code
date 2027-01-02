@@ -21,7 +21,8 @@ function release(version = '0.8.0') {
     tag_name:'v' + version, html_url:repository + '/releases/tag/v' + version,
     draft:false, prerelease:false, body:'Новые возможности',
     assets:[{name:installerName, size:payload.length}, {name:'SHA256SUMS.txt', size:100}].map(item => ({
-      ...item, state:'uploaded', browser_download_url:repository + '/releases/download/v' + version + '/' + item.name
+      ...item, state:'uploaded', browser_download_url:repository + '/releases/download/v' + version + '/' + item.name,
+      digest:'sha256:'+(item.name===installerName ? digest : createHash('sha256').update(digest+'  '+installerName+'\n').digest('hex'))
     }))
   }
 }
@@ -137,10 +138,67 @@ test('hourly cache also throttles failed automatic checks and eventually retries
   await service.check()
   time += 60 * 60 * 1000 - 1
   await service.check()
-  assert.equal(calls, 1)
+  assert.equal(calls, 2)
   time++
   await service.check()
-  assert.equal(calls, 2)
+  assert.equal(calls, 4)
+})
+
+const relay='https://free-code-updates.freecode-kv842.workers.dev/v1/latest'
+const direct='https://api.github.com/repos/22mtncode8/Free-Code/releases/latest'
+test('automatic checks use Cloudflare, manual checks bypass its cache, stale data cannot hide a known update',async()=>{
+  const calls=[]
+  let time=1,offline=false
+  const service=updates(store(),{now:()=>time,request:async(url,options)=>{
+    calls.push(url)
+    assert.equal(options.redirect,'error')
+    assert.equal(options.credentials,'omit')
+    if(url===relay)assert.deepEqual(options.headers,{Accept:'application/json'})
+    if(offline && url===direct)throw Error('offline')
+    return response(release(url===relay?'0.8.0':'0.8.1'),url)
+  }})
+  assert.equal((await service.check()).source,'Cloudflare')
+  assert.equal((await service.check({force:true})).source,'GitHub')
+  time+=3600000
+  offline=true
+  const state=await service.check()
+  assert.equal(state.available.version,'0.8.1')
+  assert.match(state.error,/offline/)
+  assert.deepEqual(calls,[relay,direct,relay,direct])
+})
+test('relay failure, malformed, missing hashes and untrusted links fall back to the official API',async()=>{
+  for(const problem of ['timeout','503','json','hash','url','draft']) {
+    const calls=[]
+    const service=updates(store(),{request:async url=>{
+      calls.push(url)
+      if(url===direct)return response(release(),url)
+      if(problem==='timeout')throw new DOMException('timeout','TimeoutError')
+      if(problem==='503')return response('',url,503)
+      if(problem==='json')return response('{',url)
+      const item=release('0.8.1')
+      if(problem==='hash')delete item.assets[0].digest
+      if(problem==='url')item.assets[0].browser_download_url='https://example.com/a.exe'
+      if(problem==='draft')item.draft=true
+      return response(item,url)
+    }})
+    const result=await service.check()
+    assert.equal(result.source,'GitHub')
+    assert.equal(result.available.version,'0.8.0')
+    assert.equal(result.error,'')
+    assert.deepEqual(calls,[relay,direct])
+  }
+})
+test('manual rate limit uses the relay, cancellation never starts another request',async()=>{
+  const calls=[],controller=new AbortController()
+  const service=updates(store(),{request:async url=>{
+    calls.push(url)
+    if(calls.length===3)controller.abort()
+    return url===direct ? response('',url,429) : response(release(),url)
+  }})
+  assert.equal((await service.check({force:true})).source,'Cloudflare')
+  const state=await service.check({force:true,signal:controller.signal})
+  assert.match(state.error,/прервана/)
+  assert.deepEqual(calls,[direct,relay,direct])
 })
 
 test('drafts, prereleases, old versions, malformed versions and repositories with no release stay hidden', async () => {

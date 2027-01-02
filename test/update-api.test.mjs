@@ -31,7 +31,8 @@ async function fixture(t) {
       if (url.endsWith('/latest')) return response({tag_name:'v1.1.1',draft:false,prerelease:false,
         html_url:repo+'/releases/tag/v1.1.1',body:'Новые возможности',assets:[
           {name:'Free-Code-Setup-x64.exe',size:payload.length},{name:'SHA256SUMS.txt',size:100}
-        ].map(asset=>({...asset,state:'uploaded',browser_download_url:repo+'/releases/download/v1.1.1/'+asset.name}))},url)
+        ].map(asset=>({...asset,state:'uploaded',browser_download_url:repo+'/releases/download/v1.1.1/'+asset.name,
+          digest:'sha256:'+(asset.name.endsWith('.exe')?hash:createHash('sha256').update(hash+'  Free-Code-Setup-x64.exe\n').digest('hex'))}))},url)
       return response(url.endsWith('.txt')?hash+'  Free-Code-Setup-x64.exe\n':payload,url)
     }}
   async function restart(version='1.0.0',onUpdate=()=>{closed++}) {

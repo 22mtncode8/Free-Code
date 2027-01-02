@@ -2,6 +2,16 @@
 // belong in history too, but only substantial features set showWhatsNew: true.
 export const releases = [
   {
+    version: '0.8.1',
+    title: 'Сервер обновлений и резервная проверка',
+    showWhatsNew: false,
+    changes: [
+      'Free Code проверяет новые выпуски через отдельный сервер Cloudflare. Если он недоступен, приложение обращается к GitHub.',
+      'Кнопка «Проверить обновления» запрашивает свежие данные GitHub напрямую. В окне обновлений виден источник последней успешной проверки.',
+      'Установщик загружается с GitHub после вашего подтверждения. Перед запуском Free Code проверяет SHA-256.'
+    ]
+  },
+  {
     version: '0.8.0',
     title: 'Выбор моделей, проверка сайтов и медиастудия',
     showWhatsNew: true,

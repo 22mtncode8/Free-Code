@@ -1,6 +1,7 @@
 node_modules/
 .omx/
 .local/
+/.wrangler/
 .cache/
 .env
 .env.*

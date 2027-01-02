@@ -1,5 +1,6 @@
 // Locale order follows languages.mjs, excluding auto and custom.
 export const updateStrings = [
+  ["Последняя проверка","Last check","Остання перевірка","Апошняя праверка","Соңғы тексеру","Letzte Prüfung","Última comprobación","Dernière vérification","Ultima verifica","Ostatnie sprawdzenie","Última verificação","Son kontrol","آخر تحقق","पिछली जाँच","上次检查","前回の確認","마지막 확인"],
   ["Обновить Free Code","Update Free Code","Оновити Free Code","Абнавіць Free Code","Free Code жаңарту","Free Code aktualisieren","Actualizar Free Code","Mettre à jour Free Code","Aggiorna Free Code","Zaktualizuj Free Code","Atualizar o Free Code","Free Code'u güncelle","تحديث Free Code","Free Code अपडेट करें","更新 Free Code","Free Code を更新","Free Code 업데이트"],
   ["Обновления","Updates","Оновлення","Абнаўленні","Жаңартулар","Updates","Actualizaciones","Mises à jour","Aggiornamenti","Aktualizacje","Atualizações","Güncellemeler","التحديثات","अपडेट","更新","アップデート","업데이트"],
   ["Что нового","What's new","Що нового","Што новага","Не жаңалық","Neuigkeiten","Novedades","Nouveautés","Novità","Co nowego","Novidades","Yenilikler","ما الجديد","नया क्या है","新增内容","新機能","새로운 기능"],

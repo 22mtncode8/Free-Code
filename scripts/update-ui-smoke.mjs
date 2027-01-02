@@ -15,7 +15,7 @@ const tag='v1.0.1'
 const payload=Buffer.from('test update, never executable')
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const sums=Buffer.from(hash(payload)+'  Free-Code-Setup-x64.exe\n')
-const release={tag_name:tag,html_url:repo+'/releases/tag/'+tag,body:'Обновление для проверки интерфейса',
+const release={draft:false,prerelease:false,tag_name:tag,html_url:repo+'/releases/tag/'+tag,body:'Обновление для проверки интерфейса',
   assets:['Free-Code-Setup-x64.exe','SHA256SUMS.txt'].map(name=>({
     name,state:'uploaded',size:name.endsWith('exe')?payload.length:sums.length,
     digest:'sha256:'+hash(name.endsWith('exe')?payload:sums),browser_download_url:repo+'/releases/download/'+tag+'/'+name
@@ -33,8 +33,9 @@ try {
       request:async url=>{
         if(url.endsWith('/latest')) {
           checks++
-          if(checks===2) throw Error('offline')
-          return Response.json(checks===1?{tag_name:'v1.0.0'}:release)
+          if(checks===2 || checks===3) throw Error('offline')
+          return Response.json(checks===1?{...release,tag_name:'v1.0.0',html_url:repo+'/releases/tag/v1.0.0',
+            assets:release.assets.map(a=>({...a,browser_download_url:a.browser_download_url.replace(tag,'v1.0.0')}))}:release)
         }
         assert.ok(installed && release.assets.some(a=>a.browser_download_url===url))
         const data=url.endsWith('.txt')?sums:++downloads===1?Buffer.alloc(payload.length):payload
@@ -118,7 +119,7 @@ try {
       } finally { finish?.() }
       await page.getByText(/Установщик запущен/).waitFor()
     }
-    assert.equal(checks,3)
+    assert.equal(checks,4)
     assert.deepEqual(errors,[])
     await page.close()
     await app.close()

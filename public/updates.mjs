@@ -38,6 +38,7 @@ export function updateUI({s,busy}) {
     if (!state) return hint('Проверка ещё не выполнялась.')
     const available=state.available
     let content='<p class="update-version">'+esc(t('Установлена версия'))+' <b>v'+esc(state.currentVersion)+'</b></p>'
+    if (state.source && state.checkedAt) content+=hint(t('Последняя проверка')+' · '+state.source+' · '+new Date(state.checkedAt).toLocaleString())
     if (available) {
       content+='<section class="update-offer"><h3>'+esc(t('Доступна версия'))+' '+esc(available.version)+'</h3>'
         +(available.notes?'<details><summary>'+esc(t('Просмотреть изменения'))+'</summary><pre class="release-description">'+esc(available.notes)+'</pre></details>':'')

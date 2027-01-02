@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const repository = 'https://github.com/22mtncode8/Free-Code'
 const latestURL = 'https://api.github.com/repos/22mtncode8/Free-Code/releases/latest'
+const feedURL = 'https://free-code-updates.freecode-kv842.workers.dev/v1/latest'
 const installerName = 'Free-Code-Setup-x64.exe'
 const sumsName = 'SHA256SUMS.txt'
 const hour = 60 * 60 * 1000
@@ -114,6 +115,7 @@ export class Updates {
     this.installing = false
     this.error = ''
     this.checkedAt = null
+    this.source = null
     this.attemptedAt = null
     const saved = store.get('appUpdates')
     const previous = validVersion(saved?.lastVersion) ? saved.lastVersion : null
@@ -137,7 +139,7 @@ export class Updates {
   state() {
     return {
       currentVersion:this.currentVersion, available:this.available, checking:this.checking,
-      installing:this.installing, error:this.error, checkedAt:this.checkedAt,
+      installing:this.installing, error:this.error, checkedAt:this.checkedAt, source:this.source,
       canInstall:!!(this.owned && this.release?.installer && this.release?.sums),
       history:this.history,
       whatsNew:this.history.filter(entry => entry.showWhatsNew && this.pending.includes(entry.version))
@@ -156,41 +158,64 @@ export class Updates {
     if (this.installing || (!force && this.attemptedAt !== null && this.now() - this.attemptedAt < hour)) return this.state()
     this.checking = true
     this.attemptedAt = this.now()
-    this.checkJob = this.readLatest(signal).finally(() => { this.checking = false })
+    this.checkJob = this.readLatest(signal, force).finally(() => { this.checking = false })
     await this.checkJob
     return this.state()
   }
 
-  async readLatest(signal) {
-    try {
-      const timeout = AbortSignal.timeout(15000)
-      const response = await this.request(latestURL, {
-        headers:{Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28', 'User-Agent':'Free-Code/' + this.currentVersion},
-        signal:signal ? AbortSignal.any([signal, timeout]) : timeout, redirect:'error'
-      })
-      // A repository without a release is a normal first-publication state.
-      const release = response.status === 404 ? null : JSON.parse(await boundedText(response, 1024 * 1024))
-      const next = release?.tag_name?.replace(/^v/, '')
-      if (!release || release.draft || release.prerelease || !validVersion(next)
-        || !/^v\d+\.\d+\.\d+$/.test(release.tag_name) || compareVersions(next, this.currentVersion) <= 0) {
-        this.available = this.release = null
-      } else {
-        const url = repository + '/releases/tag/' + release.tag_name
-        if (release.html_url !== url) throw Error('Некорректный источник обновления')
-        this.available = {version:next, url, notes:typeof release.body === 'string' ? release.body.slice(0, 32000) : ''}
-        this.release = {
-          installer:asset(release, installerName, 1024 * 1024 * 1024),
-          sums:asset(release, sumsName, 64 * 1024)
-        }
-      }
-      this.error = ''
-      this.checkedAt = this.now()
-    } catch (error) {
-      this.error = error.name === 'AbortError' || error.name === 'TimeoutError'
-        ? 'Проверка обновлений прервана. Попробуйте ещё раз.'
-        : 'Не удалось проверить обновления. ' + error.message
+  async readSource(endpoint, signal) {
+    const relay = endpoint === feedURL
+    const timeout = AbortSignal.timeout(relay ? 8000 : 7000)
+    const response = await this.request(endpoint, {
+      headers:relay ? {Accept:'application/json'} : {
+        Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28', 'User-Agent':'Free-Code/' + this.currentVersion
+      },
+      signal:signal ? AbortSignal.any([signal, timeout]) : timeout, redirect:'error', credentials:'omit', referrerPolicy:'no-referrer'
+    })
+    if (!relay && response.status === 404) return null
+    const data = JSON.parse(await boundedText(response, relay ? 256 * 1024 : 1024 * 1024))
+    const tag = data?.tag_name
+    if (typeof tag !== 'string' || !tag.startsWith('v') || !validVersion(tag.slice(1)) ||
+        data.draft !== false || data.prerelease !== false) {
+      if (!relay) return null
+      throw Error('Некорректный выпуск на сервере обновлений')
     }
-    return this.state()
+    const next = tag.slice(1)
+    const url = repository + '/releases/tag/' + tag
+    if (data.html_url !== url) throw Error('Некорректный источник обновления')
+    const installer = asset(data, installerName, 1024 * 1024 * 1024)
+    const sums = asset(data, sumsName, 64 * 1024)
+    if (relay && (!installer?.digest || !sums?.digest)) throw Error('Не удалось проверить файлы выпуска')
+    if (compareVersions(next, this.currentVersion) <= 0) return null
+    return {available:{version:next, url, notes:typeof data.body === 'string' ? data.body.slice(0, 32000) : ''},
+      release:{installer, sums}}
+  }
+
+  async readLatest(signal, force) {
+    // Manual refresh bypasses the edge cache. Never replace a newer offer with stale cached data.
+    for (const endpoint of force ? [latestURL, feedURL] : [feedURL, latestURL]) {
+      try {
+        signal?.throwIfAborted()
+        const result = await this.readSource(endpoint, signal)
+        signal?.throwIfAborted()
+        if (endpoint === feedURL && this.available &&
+            (!result || compareVersions(result.available.version, this.available.version) < 0)) {
+          throw Error('Сервер пока не получил новый выпуск')
+        }
+        this.available = result?.available ?? null
+        this.release = result?.release ?? null
+        this.source = endpoint === feedURL ? 'Cloudflare' : 'GitHub'
+        this.error = ''
+        this.checkedAt = this.now()
+        return
+      } catch (error) {
+        if (signal?.aborted || error.name === 'AbortError') {
+          this.error = 'Проверка обновлений прервана. Попробуйте ещё раз.'
+          return
+        }
+        this.error = 'Не удалось проверить обновления. ' + error.message
+      }
+    }
   }
 
   async install({signal = new AbortController().signal, progress = () => {}} = {}) {
