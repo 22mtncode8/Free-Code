@@ -61,22 +61,24 @@ async function checkGenAI(root,signal) {
   return path.join(dir,dll.file)
 }
 
-export async function install({home,signal,progress}) {
-  const {obtain,unpack}=packageTools({home,signal,progress})
+export async function install({home,modelHome=home,signal,progress}) {
+  const {unpack}=packageTools({home,signal,progress})
+  const {obtain}=packageTools({home:modelHome,signal,progress})
   await setupDMLRuntime({unpack,signal})
   await unpack({archive:genai,folder:genaiFolder,bytes:8000000,component:genai.name,
     entries:[native+'/'+dll.file,'LICENSE','ThirdPartyNotices.txt'], check:root=>checkGenAI(root,signal)})
   for (const spec of files) await obtain(spec)
 }
 
-// Inputs to the native process come only from the server-owned Free Code home.
+// Executables stay in the profile. Weights can live in a registered library.
 // Re-verify before every cold start, including the ONNX graph and external weights.
-export async function verifiedPaths(home,signal) {
+export async function verifiedPaths(home,signal,modelHome=home) {
   const runtime=await directory(await realpath(home),'runtime')
   const dml=await directory(runtime,dmlFolder)
   await verifyDMLRuntime(dml,signal)
   const genaiPath=await checkGenAI(await directory(runtime,genaiFolder),signal)
-  const model=await directory(runtime,'packages/'+folder)
+  const weights=await directory(await realpath(modelHome),'runtime')
+  const model=await directory(weights,'packages/'+folder)
   for (const spec of files) await verify(model,spec,signal)
   if ((await readdir(model)).some(file=>!files.some(spec=>spec.file===file))) {
     throw Error('Посторонние файлы в папке Phi-3')

@@ -1,0 +1,32 @@
+#app-update {gap:9px}
+#app-update.has-update {background:var(--tint);color:var(--on-tint);border:1px solid var(--edge)}
+#app-update span {min-width:0;overflow-wrap:anywhere}
+#app-update svg,#app-update small {flex-shrink:0}
+#app-update small {margin-inline-start:auto;font-size:11px;color:var(--sub)}
+.updates-dialog {width:min(620px,calc(100vw - 28px))}
+.updates-dialog .body,.updates-dialog .actions {min-width:0}
+.updates-dialog :is(button[data-action=install-update],button[data-action=check-updates],.update-download) {
+  max-width:100%;height:auto;min-height:40px;white-space:normal;overflow-wrap:anywhere;align-content:center
+}
+.updates-dialog :is(.update-version,.update-offer,.update-progress,.update-error) {overflow-wrap:anywhere}
+.updates-dialog .update-progress {font-variant-numeric:tabular-nums}
+@media(max-width:420px) {
+  .updates-dialog .update-offer {padding:12px}
+  .updates-dialog .actions {flex-wrap:wrap}
+  .updates-dialog .body {padding-inline:14px}
+}
+.update-version {color:var(--sub);margin-bottom:18px}
+.update-version b {color:var(--text);font-weight:550}
+.update-offer {padding:18px;border:1px solid var(--edge);border-radius:12px;background:var(--soft);margin-bottom:18px}
+.update-offer h3,.update-history>h3 {font-size:15px;font-weight:600;margin-bottom:12px}
+.update-offer details {margin:12px 0}
+.update-offer summary {cursor:pointer;color:var(--sub)}
+.release-description {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:var(--body);margin-top:12px;max-height:240px;overflow:auto}
+.update-download {display:inline-block;margin-top:8px}
+.update-history {border-top:1px solid var(--line);margin-top:22px;padding-top:20px}
+.release-note+.release-note {margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.release-note h3 {font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.release-note ul {margin:10px 0 0;padding-inline-start:20px;color:var(--body)}
+.release-note li {padding-inline-start:3px;margin:6px 0;overflow-wrap:anywhere}
+.update-error {margin:12px 0;color:var(--bad)}
+.update-progress {display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--sub)}

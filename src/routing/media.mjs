@@ -29,6 +29,14 @@ function duration(task,options,min) {
 }
 
 function speech(q) {
+  const transcription=/^(?:расшифруй(?: запись)?|распознай речь(?: в файле| из файла)?|transcribe(?: audio)?) +(.+)$/iu.exec(q)
+  if (transcription) {
+    const {task,output}=destination(transcription[1],'transcript',['txt'])
+    if (!output || !new RegExp('^'+named+'$','iu').test(task)) return null
+    const input=projectPath(task)
+    if (!input || !/\.(?:wav|mp3|flac)$/iu.test(input)) return null
+    return {tool:'speech.transcribe',args:{input,output,language:/^transcribe/iu.test(q)?'auto':'ru'}}
+  }
   const request=/^(?:озвучь|озвучить|произнеси|прочитай вслух|read aloud|speak|narrate)(?: текст| фразу| the text)?[: ]+([^\n]+)$/iu.exec(q)
   if (!request) return null
   const {task,output}=destination(request[1].trim(),'voice',['wav'])
@@ -188,6 +196,20 @@ function adTiming(tail,args) {
 }
 
 function video(q) {
+  const analysis=/^(?:проанализируй видео|analy[sz]e video) +(.+?)[.!]?$/iu.exec(q)
+  if(analysis){
+    if(!new RegExp('^'+named+'$','iu').test(analysis[1]))return null
+    const input=projectPath(analysis[1])
+    return input && /\.(?:mp4|mov|webm|mkv|avi|m4v)$/iu.test(input) ? {tool:'video.analyze',args:{input}} : null
+  }
+  const generation=/^(?:сгенерируй видео|generate (?:a )?video)\s*:\s*(.+)$/iu.exec(q)
+  if(generation){
+    const {task,output}=destination(generation[1],'video',['mp4'])
+    const prompt=unquote(task)
+    if(!output || !/^[a-z][a-z0-9 ,.'!?()-]{1,999}$/iu.test(prompt) ||
+      /\b(?:and|then) (?:send|run|save|upload|publish|share|open)\b/iu.test(prompt))return null
+    return {tool:'video.generate',args:{prompt,output}}
+  }
   const request=/^(?:(найди (?:яркие |лучшие )?моменты (?:в|из)|find highlights (?:in|from))|(вырежи (?:фрагмент )?из|обрежь|cut|trim)|(?:сделай нарезку из|нарежь|смонтируй|собери из|make a montage from|remix)) (.+)$/iu.exec(q)
   const insert=insertAd.exec(q)
   if (!request && !insert) return null

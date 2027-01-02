@@ -1,12 +1,18 @@
 import { $, api, close, modal, panel, badge, button, field, area, submit, esc, hint, notify, failure } from './ui.mjs'
 import { t, catalogText } from './i18n.mjs'
-import { capability, pluginAllowed } from './capabilities.mjs'
+import { capability, pluginAllowed, toolAllowed, accessTable, limitedNotice } from './capabilities.mjs'
 import { installer, requirement } from './installer.mjs'
+import { designLibraryButton, openDesignLibrary } from './design-sources.mjs'
+import { designExamples } from './design-sources-languages.mjs'
 import { videoAdSettings, videoAdFields, bindVideoAdFields, saveVideoAds } from './video-ads.mjs'
 
 const suggestions = {
+  ...designExamples,
   files:'Покажи файлы проекта',
   code:'Напиши функцию для сортировки массива на Python в файл sort.py',
+  navigator:'Найди символ calculate',
+  quality:'Проверь код index.html',
+  layout:'Проверь вёрстку index.html',
   terminal:'Запусти тесты проекта и объясни первую ошибку.',
   review:'Проверь изменения Git и предложи дополнительные тесты.',
   video:'Сделай нарезку из video.mp4 на три клипа по 10 секунд',
@@ -28,9 +34,12 @@ const toolTitle = tool => catalogText(tool.name, tool.description)
 const examples = {
   'files.list':{path:'.'},'files.create':{path:'example.txt', content:'Free Code'},'files.mkdir':{path:'src'},
   'files.read':{path:'README.md'},'files.search':{query:'TODO'},'files.move':{from:'example.txt',to:'notes/example.txt'},
-  'terminal.run':{command:'node',args:['--version']},'review.git':{view:'diff'},
+  'navigator.find':{query:'calculate'},'navigator.outline':{path:'src/app.js'},
+  'quality.check':{path:'index.html'},'layout.check':{path:'index.html'},
+  'terminal.run':{command:'node',args:['--version']},'terminal.openPython':{path:'game/main.py'},'review.git':{view:'diff'},
   'web.open':{url:'https://example.com'},'web.fetch':{url:'https://example.com'},
   'sound.effect':{output:'ping.wav',effect:'ping',seconds:0.6},'speech.say':{output:'voice.wav',text:'Free Code'},
+  'speech.transcribe':{input:'voice.wav',output:'transcript.txt',language:'ru'},
   'image.draw':{output:'sunset.png',width:960,height:540},'image.generate':{output:'image.png',prompt:'Mountains at sunset'},
   'animation.render':{output:'animation.apng',seconds:3},'desktop.screenshot':{output:'screen.png'},
   'video.remix':{input:'video.mp4',output:'highlights.mp4',count:3,seconds:12},'video.highlights':{input:'video.mp4',count:3,seconds:12},'video.clip':{input:'video.mp4',output:'short.mp4',duration:15,format:'vertical'},
@@ -53,7 +62,7 @@ export function plugins(app) {
   const installed = id=>s.installed.includes(id)
   const permissions = keys => [...new Set(keys)].map(k=>catalogText('perm.'+k,s.permissions[k][0])).join(' · ')
   const category = key => catalogText(key,t(key))
-  const useButton = p => installed(p.id) ? button('plugin-use','check','В чат',p.id,'quiet') : button('install','plus','Установить',p.id,'secondary')
+  const useButton = p => p.id==='telegram' && installed(p.id) ? button('plugin-use','phone','Подключение',p.id,'secondary') : installed(p.id) ? button('plugin-use','check','В чат',p.id,'quiet') : button('install','plus','Установить',p.id,'secondary')
   function catalog() {
     const limited=capability(s.config.model)==='basic'
     const groups=limited?['Все','Установленные','Разработка','Компьютер']:['Все','Установленные','Разработка','Медиа','Компьютер','Мои навыки']
@@ -61,7 +70,16 @@ export function plugins(app) {
     const search=esc(t('Поиск плагинов'))
     modal('Плагины',`<div class="line wrap"><input type="search" id="plugin-q" aria-label="${search}" placeholder="${search}" value="${esc(query)}">
       ${limited?button('models','cpu','Модели','','secondary'):button('import-skill','upload','SKILL.md','','secondary')+button('new-skill','plus','Создать навык','','primary')}</div>
-      ${limited?hint('Для лёгких моделей доступны только терминал, редактор кода, файлы и папки, рабочий стол и браузер.'):''}
+      ${limited?hint('Показаны плагины, доступные для выбранной модели.'):''}
+      <details class="info"><summary>Возможности модели · ${limited?'базовые':'расширенные'}</summary>
+        ${hint('Права зависят от активной языковой модели, режима и ваших разрешений. Название комплекта не меняет права.')}
+        ${s.config.model.accessSource==='unknown'?hint('Движок не подтвердил размер модели. Доступны базовые инструменты. Проверьте подключение в настройках.'):''}
+        <p><strong>Все языковые модели</strong></p>
+        ${hint(s.catalog.filter(p=>accessTable.basic.plugins.includes(p.id)).map(title).join(' · '))}
+        <p><strong>Дополнительно для средних и топовых</strong></p>
+        ${hint(s.catalog.filter(p=>accessTable.medium.plugins.includes(p.id) && !accessTable.basic.plugins.includes(p.id)).map(title).join(' · '))}
+        ${hint('Также доступны пользовательские навыки и непрерывный режим. Перед передачей снимка экрана модели зрения приложение попросит подтверждение.')}
+      </details>
       <div class="tabs plugin-tabs">${groups.map(g=>button('plugin-group','',category(g),g,g===group?'selected':'')).join('')}</div>
       <div id="catalog" class="grid"></div>`,'wide')
     $('#plugin-q').oninput=e=>{query=e.target.value;tiles()}
@@ -80,6 +98,7 @@ export function plugins(app) {
   async function toggle(id, enable) {
     if (enable) {
       if (!await setup.start(id)) return
+      if (id==='telegram') return
     } else {
       s.installed=await api('toggle',{id,enabled:false})
       app.renderShell()
@@ -91,13 +110,14 @@ export function plugins(app) {
   function detail(id) {
     const p=find(id)
     if (!p || !pluginAllowed(s.config.model,id)) return notify('Для этого плагина выберите среднюю или топовую модель')
-    const tools=p.tools.map(tool=>`<div class="tool-spec"><div class="row"><div><strong>${esc(toolTitle(tool))}</strong>${hint(tool.name)}</div>
+    const tools=p.id==='telegram'?'':p.tools.filter(tool=>toolAllowed(s.config.model,id,tool.name)).map(tool=>`<div class="tool-spec"><div class="row"><div><strong>${esc(toolTitle(tool))}</strong>${hint(tool.name)}</div>
       ${installed(id)?button('tool','play','Запустить',tool.name,'secondary'):''}</div></div>`).join('')
     modal(title(p),`
       <div id="plugin-details" class="line wrap" data-plugin="${esc(id)}">${badge(p.icon,p.id)}<strong>${esc(category(p.category))}</strong><div class="spacer"></div>
         ${installed(id)?button('uninstall','','Убрать',id,'secondary'):''}${useButton(p)}</div>
       <div class="info"><p>${esc(about(p))}</p><div class="package-detail">${requirement(s,p.id)}
         ${installed(id)&&s.plans?.[id]?.component?button('install','refresh','Проверить и восстановить',id,'secondary'):''}</div></div>
+      ${designLibraryButton(id,installed(id))}
       ${suggestion(p)?'<div class="info"><strong>'+esc(t('Пример запроса'))+'</strong>'+hint(suggestion(p))+'</div>':''}
       ${id==='video' && installed(id)?videoAdSettings(s.config.videoAds):''}
       ${tools?hint(t('Разрешения')+' · '+permissions(p.tools.flatMap(tool=>tool.permissions))):''}
@@ -111,6 +131,7 @@ export function plugins(app) {
   }
   function tool(name, preset) {
     const p=s.catalog.find(p=>p.tools.some(tool=>tool.name===name))
+    if(!p || !toolAllowed(s.config.model,p.id,name)) return notify(limitedNotice)
     const spec=p.tools.find(tool=>tool.name===name)
     if (!installed(p.id)) { detail(p.id);notify('Сначала установите плагин.');return }
     const example=preset || examples[name] || {}
@@ -121,7 +142,7 @@ export function plugins(app) {
       }
       const value=example[k] ?? ''
       const complex=['layers','clips','heatmap','source','text','content','before','after','prompt'].includes(k)
-      const desc=typeof label==='string'?label:JSON.stringify(label)
+      const desc=catalogText(name+'.'+k,typeof label==='string'?label:JSON.stringify(label))
       const formatted=typeof value==='object'?JSON.stringify(value):value
       return (complex?area(k,k,formatted,3):field(k,k,formatted))+'<small>'+esc(desc)+'</small>'
     }).join('')
@@ -133,7 +154,7 @@ export function plugins(app) {
   }
   function edit(data={}, existing=false) {
     modal(existing?'Изменить навык':'Создать навык',`<form id="skill-form" data-overwrite="${existing}">
-      ${hint('Инструкция доступна всем вашим моделям.')}
+      ${hint('Пользовательские навыки доступны средним и топовым моделям.')}
       <div class="pair">${field('name','Название',data.name,'','required maxlength="80"')}
         ${field('id','ID',data.id,'check-tests', 'required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" '+(existing?'readonly':''))}</div>
       ${area('description','Когда применять',data.description,2,'','required maxlength="1024"')}
@@ -155,10 +176,11 @@ export function plugins(app) {
     install:setup.start,
     actions:{
       'cancel-plugin':setup.cancel,
+      'design-library':id=>openDesignLibrary(app,id),
       'launch-package':launchPackage,
       plugins:()=>{group='Все';query='';catalog()},'plugin-group':id=>{group=id;catalog()},
       plugin:detail,tool:id=>tool(id),replay:id=>{const ex=find(id).example;tool(ex.tool,ex.args)},install:id=>toggle(id,true),uninstall:id=>toggle(id,false),
-      'plugin-use':id=>{const p=find(id);if (!p || !installed(id) || !pluginAllowed(s.config.model,id)) return;close();app.usePlugin(id,suggestion(p))},
+      'plugin-use':id=>{const p=find(id);if (!p || !installed(id) || !pluginAllowed(s.config.model,id)) return;close();if(id==='telegram')return app.telegramPanel();app.usePlugin(id,suggestion(p))},
       'new-skill':()=>edit(),'edit-skill':id=>edit(find(id),true),
       'import-skill':()=>$('#skill-file').click(),
       'remove-skill':id=>app.confirm(t('Удалить навык?'),find(id).name,t('Удалить'),async()=>{

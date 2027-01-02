@@ -192,6 +192,7 @@ public static class FreeCodeDesktop {
 
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, UIntPtr wparam, IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int size);
@@ -228,6 +229,90 @@ public static class FreeCodeDesktop {
         return title.ToString();
     }
     public static string Title() { return ReadTitle(GetForegroundWindow()); }
+    [StructLayout(LayoutKind.Sequential)] struct WindowRect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr deviceContext, uint flags);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    public sealed class WindowShot {
+        public Rectangle Area;
+        public byte[] Png;
+        public string Frame;
+    }
+
+    static Rectangle CaptureRect(IntPtr handle, string title, uint owner) {
+        RequireWindow(handle, title);
+        WindowRect rect;
+        uint process, affinity;
+        if (GetWindowThreadProcessId(handle, out process) == 0 || process == 0 || process != owner)
+            throw new InvalidOperationException("The selected window changed owner.");
+        if (!IsWindowVisible(handle)) throw new InvalidOperationException("The selected window is hidden.");
+        if (IsIconic(handle)) throw new InvalidOperationException("The selected window is minimized.");
+        if (!GetWindowRect(handle, out rect)) throw new InvalidOperationException("Cannot read window bounds.");
+        if (!GetWindowDisplayAffinity(handle, out affinity) || affinity != 0)
+            throw new InvalidOperationException("Window capture is protected or unavailable.");
+        var bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        if (bounds.Width < 1 || bounds.Height < 1 || (long)bounds.Width * bounds.Height > 30000000)
+            throw new InvalidOperationException("Invalid window size.");
+        return bounds;
+    }
+
+    // The guard retains this reference privately, outside the model's
+    // arguments. Match the complete window and virtual desktop, including a
+    // change in the clipped origin between the observation and user approval.
+    static string FrameId(IntPtr handle, uint owner, Rectangle bounds) {
+        return handle.ToInt64() + ":" + owner + ":" + bounds + ":" + SystemInformation.VirtualScreen;
+    }
+    public static void RequireFrame(IntPtr handle, string title, string frame) {
+        if (String.IsNullOrEmpty(frame)) return; // manual desktop command
+        uint owner;
+        GetWindowThreadProcessId(handle, out owner);
+        var bounds = CaptureRect(handle, title, owner);
+        if (!String.Equals(FrameId(handle, owner, bounds), frame, StringComparison.Ordinal))
+            throw new InvalidOperationException("The observed window or screen geometry changed. Inspect the window again.");
+    }
+
+    // Only the foreground HWND can supply pixels. A crop from the display
+    // can include unrelated windows even when focus and geometry are stable.
+    // PrintWindow runs in the bounded helper process, never on the guard UI.
+    public static WindowShot CaptureWindow(string title) {
+        var handle = GetForegroundWindow();
+        uint owner;
+        GetWindowThreadProcessId(handle, out owner);
+        var bounds = CaptureRect(handle, title, owner);
+        var visible = Rectangle.Intersect(bounds, SystemInformation.VirtualScreen);
+        if (visible.Width < 1 || visible.Height < 1)
+            throw new InvalidOperationException("Window is outside the visible desktop.");
+        using (var pixels = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb)) {
+            using (var canvas = Graphics.FromImage(pixels)) {
+                canvas.Clear(Color.Black);
+                var dc = canvas.GetHdc();
+                try {
+                    if (!PrintWindow(handle, dc, 0))
+                        throw new InvalidOperationException("The selected window could not be captured.");
+                } finally { canvas.ReleaseHdc(dc); }
+            }
+            if (CaptureRect(handle, title, owner) != bounds || Rectangle.Intersect(bounds, SystemInformation.VirtualScreen) != visible)
+                throw new InvalidOperationException("Window moved during capture.");
+            var area = new Rectangle(visible.Left - bounds.Left, visible.Top - bounds.Top, visible.Width, visible.Height);
+            using (var image = pixels.Clone(area, pixels.PixelFormat))
+            using (var buffer = new System.IO.MemoryStream()) {
+                // Some hardware-accelerated apps report success with an empty
+                // image. Decline that capture rather than falling back to the desktop.
+                bool painted = false;
+                int first = image.GetPixel(0, 0).ToArgb();
+                for (int y = 0; y < image.Height && !painted; y += Math.Max(1, image.Height / 40))
+                    for (int x = 0; x < image.Width; x += Math.Max(1, image.Width / 40))
+                        if (image.GetPixel(x, y).ToArgb() != first) { painted = true; break; }
+                if (!painted) throw new InvalidOperationException("The selected window returned an empty image.");
+                image.Save(buffer, System.Drawing.Imaging.ImageFormat.Png);
+                if (buffer.Length > 36L * 1024 * 1024) throw new InvalidOperationException("Screenshot is too large.");
+                RequireWindow(handle, title);
+                return new WindowShot { Area = visible, Png = buffer.ToArray(), Frame = FrameId(handle, owner, bounds) };
+            }
+        }
+    }
     static void RequireWindow(IntPtr handle, string title) {
         RequireLive();
         if (handle == IntPtr.Zero || handle != GetForegroundWindow() || String.IsNullOrWhiteSpace(title)
@@ -238,9 +323,16 @@ public static class FreeCodeDesktop {
     public static void Focus(IntPtr handle, string title) {
         RequireLive();
         if (ReadTitle(handle) != title) throw new InvalidOperationException("The window title changed.");
+        if (handle == GetForegroundWindow()) { RequireWindow(handle, title); return; }
         if (IsIconic(handle)) ShowWindow(handle, 9);
         RequireLive();
-        SetForegroundWindow(handle);
+        if (!SetForegroundWindow(handle)) throw new InvalidOperationException("Windows denied foreground activation. The user may be interacting with another window.");
+        // Activation across input queues is asynchronous. WM_NULL waits for
+        // the target's prior activation message, bounded without attaching queues.
+        // https://devblogs.microsoft.com/oldnewthing/20161118-00/?p=94745
+        UIntPtr ignored;
+        if (SendMessageTimeout(handle, 0, UIntPtr.Zero, IntPtr.Zero, 2, 500, out ignored) == IntPtr.Zero)
+            throw new InvalidOperationException("Window did not acknowledge activation within 500 ms.");
         RequireWindow(handle, title);
     }
     static void RequirePoint(IntPtr handle, string title, Point point, bool cursor) {
@@ -271,17 +363,19 @@ public static class FreeCodeDesktop {
         }
     }
 
-    public static void Pointer(string action, string title, int x, int y, int toX, int toY, string button, int count, int steps) {
+    public static void Pointer(string action, string title, int x, int y, int toX, int toY, string button, int count, int steps, string frame) {
         var start = new Point(x, y);
         var end = new Point(toX, toY);
         var area = SystemInformation.VirtualScreen;
         if (!area.Contains(start) || (action == "drag" && !area.Contains(end)))
             throw new InvalidOperationException("Coordinates outside desktop.");
         var handle = GetForegroundWindow();
+        RequireFrame(handle, title, frame);
         RequireNoModifiers();
         if (action == "drag") RequirePoint(handle, title, end, false);
         Move(handle, title, start);
         if (action == "move") return;
+        RequireFrame(handle, title, frame);
         if (action == "scroll") {
             RequireLive();
             if (SendInput(1, new Input[] { MouseEvent(2048, 120 * steps) }, inputSize) != 1)
@@ -294,6 +388,7 @@ public static class FreeCodeDesktop {
         if (action == "click") {
             for (int i = 0; i < count; ++i) {
                 RequirePoint(handle, title, start, true);
+                if (i > 0) RequireFrame(handle, title, frame);
                 RequireNoModifiers();
                 RequireLive();
                 uint sent = SendInput(2, new Input[] { press, release }, inputSize);

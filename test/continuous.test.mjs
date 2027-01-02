@@ -316,6 +316,71 @@ test('a different command cannot clear a failed test, including after resume',as
   assert.equal((await same.run()).phase,'completed')
 })
 
+test('a command that throws must be rechecked by identity, not cleared by an unrelated success',async()=>{
+  const sim=simulation([testCall,call('terminal.run',{command:'different'}),'done','done','done'],[plan,pass,pass,pass],{
+    execute:({args})=>{
+      if (args.command==='private-command') throw Error('timeout')
+      return {exitCode:0}
+    }
+  })
+  const state=await sim.run()
+  assert.equal(state.phase,'stalled')
+  assert.equal(state.pendingChecks.length,1)
+  assert.doesNotMatch(JSON.stringify(state),/private-command/)
+})
+
+test('a direct node --test call with no executed tests cannot pass on exit code alone',async()=>{
+  const command=call('terminal.run',{command:'node',args:['--test']})
+  const report=passed=>({exitCode:0,stdout:'# tests 1\n# pass '+passed+'\n# fail 0\n# skipped '+(1-passed)+'\n'})
+  const skipped=simulation([command,'done','done','done'],[plan,pass,pass,pass],{execute:()=>report(0)})
+  const resume=await skipped.run()
+  assert.equal(resume.phase,'stalled')
+  assert.ok(resume.receipts[0].failed)
+  const rerun=simulation([command,'done'],[pass,done],{resume,execute:()=>report(1)})
+  assert.equal((await rerun.run()).phase,'completed')
+})
+
+const checkTools=['quality.check','layout.check'].map(name=>({name}))
+const inspect=(tool,path='src/home.html')=>call(tool,{path})
+for(const [tool,result] of [
+  ['quality.check',{kind:'html',errors:[{line:2,message:'Broken script'}],warnings:[]}],
+  ['layout.check',{ok:false,errors:['HTTP 404'],blocked:0}],
+  ['layout.check',{ok:true,exitCode:0,errors:['HTTP 500'],blocked:0}],
+  ['layout.check',{ok:null,errors:[],blocked:1}]
+]) test(tool+' cannot count '+JSON.stringify(result)+' as proof of completion',async()=>{
+  const sim=simulation([inspect(tool),'done','done','done'],[plan,pass,pass,pass],{
+    tools:checkTools,execute:({args})=>({path:args.path,...result})
+  })
+  const state=await sim.run()
+  assert.equal(state.phase,'stalled')
+  assert.equal(state.receipts[0].failed,true)
+  assert.ok(!state.tasks[0].hasEvidence)
+  assert.equal(state.pendingChecks.length,1)
+  assert.ok(!sim.saves.some(([role])=>role==='assistant'))
+})
+
+test('checks stay bound to the file and verifier across restarts, then clear on a successful rerun',async()=>{
+  for (const [tool,other] of [['quality.check','layout.check'],['layout.check','quality.check']]) {
+    const failed=simulation([inspect(tool),'done','done','done'],[plan,pass,pass,pass],{
+      tools:checkTools,execute:({args})=>({path:args.path,ok:false,errors:['broken']})
+    })
+    const resume=await failed.run()
+    const execute=({tool,args})=>({path:args.path,errors:[],...(tool==='layout.check'?
+      {ok:true,blocked:0}:{kind:'html',warnings:[{message:'Review this title'}]})})
+    const otherChecks=simulation([inspect(tool,'src/other.html'),inspect(other),'done','done','done'],[pass,pass,pass],{
+      resume,tools:checkTools,execute
+    })
+    const pending=await otherChecks.run()
+    assert.equal(pending.phase,'stalled')
+    assert.equal(pending.pendingChecks.length,1)
+    assert.ok(pending.pendingChecks[0].includes('src/home.html'))
+    const retried=simulation([inspect(tool,'src\\home.html'),'done'],[pass,done],{resume:pending,tools:checkTools,execute})
+    const state=await retried.run()
+    assert.equal(state.phase,'completed')
+    assert.deepEqual(state.pendingChecks,[])
+  }
+})
+
 test('verify every page, not only the first 500 lines',async()=>{
   const lines = Array.from({length:501},(_,i)=>'line '+i)
   const create = call('files.create',{path:'long.js',content:lines.join('\n')})

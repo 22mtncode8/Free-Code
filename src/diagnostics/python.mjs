@@ -5,17 +5,23 @@ import { contains, readSmall } from '../paths.mjs'
 const windows=process.platform==='win32'
 const aliases=/(?:^|[\\/])WindowsApps(?:[\\/]|$)/i
 
-// Resolve a real interpreter only at execution time. Never launch the Windows
-// Store alias, a project-local executable or a relative PATH entry.
-export async function pythonExecutable(root,search=process.env.PATH || '') {
-  for (const dir of new Set(search.split(path.delimiter))) {
-    if (!path.isAbsolute(dir) || contains(root,dir) || (windows && aliases.test(dir))) continue
-    for (const name of windows?['python.exe','python3.exe']:['python3','python']) {
-      const file=await realpath(path.join(dir,name)).catch(()=>null)
-      if (!file || contains(root,file) || (windows && aliases.test(file))) continue
-      const info=await stat(file).catch(()=>null)
-      if (info?.isFile() && info.size>0) return file
-    }
+// Only inspect PATH. On Windows require a drive-qualified path before any
+// lookup, then check the resolved target too. Do not probe by starting Python.
+export async function pythonExecutable(root,search=process.env.PATH || '',{preferPython3=false}={}) {
+  const allowed=file=>windows ? /^[a-z]:[\\/]/i.test(file) && !aliases.test(file) && !contains(root,file)
+    : path.isAbsolute(file) && !contains(root,file)
+  const dirs=[...new Set(search.split(path.delimiter))].filter(allowed)
+  const names=windows?['python.exe','python3.exe']:['python3','python']
+  // Keep the normal per-directory preference unless python3 was explicitly
+  // requested. Many Windows Python 3 installations ship only python.exe.
+  const candidates=windows && preferPython3
+    ? ['python3.exe','python.exe'].flatMap(name=>dirs.map(dir=>path.join(dir,name)))
+    : dirs.flatMap(dir=>names.map(name=>path.join(dir,name)))
+  for (const candidate of candidates) {
+    const file=await realpath(candidate).catch(()=>null)
+    if (!file || !allowed(file) || (windows && !/^python(?:3(?:\.\d+)?)?\.exe$/i.test(path.basename(file)))) continue
+    const info=await stat(file).catch(()=>null)
+    if (info?.isFile() && info.size>0) return file
   }
   return null
 }

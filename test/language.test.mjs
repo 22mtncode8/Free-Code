@@ -153,3 +153,30 @@ test('language survives skill truncation and tool follow-ups, changes on the nex
     assert.equal(await readFile(path.join(store.projects()[0].root,'hello.js'),'utf8'), code)
   } finally {store.close()}
 })
+
+test('a translated cloud answer preserves the actual author and identifies the translating route separately',async t=>{
+  const model={provider:'remote',model:'openrouter/free',profileId:crypto.randomUUID(),cloudId:crypto.randomUUID()}
+  const store=await openStore(await fixture(t),{model,responseLanguage:'ru',mode:'chat',routing:{enabled:false}})
+  const original='A text file is a file that contains text data.'
+  const translated='Текстовый файл содержит текстовые данные.'
+  try {
+    const chat=store.chats()[0].id
+    for(const accepted of [true,false]) {
+      let count=0
+      const routes=[]
+      const agent=new Assistant(store,catalog,async(_model,_messages,_onToken,_signal,onRuntime)=>{
+        const translating=++count>1
+        onRuntime?.(translating?{model:'openai/gpt-oss-20b',cloud:true,service:'groq',cloudFallback:true}:
+          {model:'provider/author',cloud:true,service:'openrouter'})
+        return !translating?original:accepted?translated:'The same reply in English.'
+      })
+      await agent.run({chat,text:'Describe text files.'},e=>{if(e.type==='route')routes.push(e.route)},AbortSignal.timeout(8000))
+      assert.equal(count,2)
+      const last=store.messages(chat).at(-1)
+      assert.equal(last.content,accepted?translated:original)
+      assert.equal(last.detail.route.model,'provider/author')
+      assert.equal(last.detail.translationRoute?.model,accepted?'openai/gpt-oss-20b':undefined)
+      assert.ok(routes.some(r=>r.role==='translation' && r.model==='openai/gpt-oss-20b'))
+    }
+  } finally {store.close()}
+})

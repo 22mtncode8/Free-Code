@@ -1,8 +1,15 @@
 @import url("./models.css");
+@import url("./design-sources.css");
+@import url("./compare.css");
+@import url("./model-import.css");
+@import url("./studio.css");
+@import url("./visitor.css");
 @import url("./model-library.css");
 @import url("./continuous.css");
+@import url("./history-task.css");
 @import url("./queue.css");
 @import url("./api-hub.css");
+@import url("./updates.css");
 :root {
   color-scheme:light;
   --bg:#fafafa;--side:#f3f3f3;--card:#fff;--text:#111;--body:#272727;--sub:#656565;--soft:#f1f1f1;
@@ -79,6 +86,11 @@ header>button {padding:7px 9px}
 #welcome img {width:86px;height:86px;object-fit:contain}
 h1 {font-size:clamp(30px,3vw,39px);line-height:1.16;font-weight:630;letter-spacing:-1.45px;text-align:center}
 .composer-wrap {position:relative}
+#python-windows {padding:4px 8px;max-height:102px;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:12px;margin-bottom:6px}
+#python-windows>div {display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
+#python-windows span {min-width:0}
+#python-windows button {flex:none;font-size:12px;padding:5px 8px}
+#python-windows svg {width:13px;height:13px}
 #composer {position:relative;border:1px solid var(--edge);border-radius:23px;background:var(--card);padding:17px 16px 13px;box-shadow:0 8px 26px #0000000c,0 2px 6px #00000009;transition:border-color .15s,box-shadow .15s}
 #composer:focus-within {border-color:color-mix(in srgb,var(--accent) 42%,var(--edge));box-shadow:0 5px 30px #00000010,0 2px 6px #0000000b}
 #prompt {width:100%;display:block;max-height:30vh;min-height:64px;resize:none;border:none;background:none;line-height:1.55;padding:2px 5px;outline:none;font-size:16px;box-shadow:none}
@@ -128,6 +140,24 @@ pre {overflow:auto;padding:14px;max-height:55vh}
 .error {color:var(--bad)}
 .tool summary {cursor:pointer;font-weight:500}
 .tool-error {margin:9px 5px 2px;color:var(--body);white-space:pre-wrap;overflow-wrap:anywhere}
+.inspection {margin-block-start:8px;color:var(--body);overflow-wrap:anywhere}
+.inspection details,.inspection>div {color:var(--sub)}
+.inspection-design,.inspection-line {display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
+.inspection-design strong,.inspection-line b {color:var(--body);font-weight:600}
+.inspection-design svg {display:block}
+.inspection-note {margin-block:5px 10px;line-height:1.55}
+.inspection-line {margin-block-start:5px;align-items:baseline}
+.inspection-design+.inspection-line,.inspection-note+.inspection-line {border-block-start:1px solid var(--line);padding-block-start:8px}
+.inspection-line>div {min-width:0;max-width:100%}
+.inspection ul {margin:4px 0;padding-inline-start:18px;max-height:min(36vh,300px);overflow:auto}
+.inspection li {padding-block:2px}
+.inspection button {padding:2px 4px;max-width:100%;overflow-wrap:anywhere}
+.inspection button svg {width:15px;height:15px}
+.inspection .inspection-widths {list-style:none;padding:0}
+.inspection-widths li {display:grid;grid-template-columns:66px minmax(0,1fr);gap:8px}
+.inspection-widths bdi {font-variant-numeric:tabular-nums;color:var(--sub)}
+.inspection-widths.passed {display:flex;gap:2px 14px;flex-wrap:wrap}
+.inspection-widths.passed li {display:flex;flex-wrap:wrap;padding-block:0}
 .results {display:flex;flex-direction:column;align-items:flex-start;margin-top:8px;max-height:300px;overflow:auto}
 .results button {padding:4px 8px;overflow-wrap:anywhere;flex:none}
 .results svg {height:16px;width:16px;color:var(--sub)}
@@ -136,7 +166,7 @@ pre {overflow:auto;padding:14px;max-height:55vh}
 .media-confirm {display:flex;align-items:center;gap:12px;padding:13px 15px;margin-block:12px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
 .media-confirm div {min-width:0}
 .media-confirm small {display:block;text-align:start}
-#approval strong {overflow-wrap:anywhere}
+#approval strong, #approval li {overflow-wrap:anywhere}
 #thread .toolbar button {overflow-wrap:anywhere}
 .tool summary svg {color:var(--good);margin:0 6px}
 .tool.failed summary svg {color:var(--bad)}

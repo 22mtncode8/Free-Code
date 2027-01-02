@@ -1,7 +1,7 @@
 import { check, choice, localUrl, number, object, string } from './validate.mjs'
 import { directMLModel } from './models/directml-runtime.mjs'
 import { remoteSettings } from './models/remote-config.mjs'
-import { continuousAllowed } from '../public/capabilities.mjs'
+import { cloudInUse, continuousAllowed, localOnlyNotice } from '../public/capabilities.mjs'
 import { languages } from '../public/languages.mjs'
 import { efforts, taskModes } from '../public/choices.mjs'
 
@@ -21,7 +21,7 @@ export const permissions = {
 }
 
 export const defaults = {
-  responseLanguage: 'auto', customLanguage: '', projectContext: true,
+  responseLanguage: 'auto', customLanguage: '', projectContext: true, quickSites:false,
   model: { provider: 'ollama', url: 'http://127.0.0.1:11434', model: '', gguf: '', llamaPath: 'llama-server',
     temperature: 0.3, context: 8192, vision: false, mmproj:'', device:'auto', gpuLayers:'auto' },
   routing: { enabled:true, code:null, analysis:null, vision:null },
@@ -39,18 +39,28 @@ function fields(data, keys, max = 4096) {
 export function modelSettings(input, base = defaults.model) {
   const data = { ...defaults.model, ...base, ...object(input) }
   if (data.provider==='remote') return remoteSettings(data,defaults.model)
+  if (data.provider==='disk' || data.provider==='transformers') {
+    check(typeof data.engineId==='string' && /^[a-f0-9-]{36}$/.test(data.engineId),'Выберите локальную модель из библиотеки')
+    check(Number.isSafeInteger(data.parameterCount) && data.parameterCount>0,'Проверьте число параметров модели')
+    return {...defaults.model,provider:data.provider,engineId:data.engineId,model:string(data.model,'Модель',240),
+      context:Math.floor(number(data.context,1024,32768)),parameterCount:data.parameterCount,temperature:0,device:'cpu'}
+  }
   if (data.provider==='directml') {
     check(data.model===directMLModel.name,'Выберите модель из списка')
+    check(!data.folderId || data.folderId==='profile' || /^[a-f0-9-]{36}$/.test(data.folderId),'Выберите зарегистрированную папку моделей')
     return {...defaults.model,provider:'directml',model:directMLModel.name,device:'gpu',context:4096,
+      ...(data.folderId && data.folderId!=='profile'?{folderId:data.folderId}:{}),
       temperature:number(data.temperature,0,2)}
   }
   const device = choice(data.device,['auto','gpu','cpu'],'CPU / GPU')
   check(data.gpuLayers==='auto' || Number.isInteger(data.gpuLayers) && data.gpuLayers>=1 && data.gpuLayers<=1024,'GPU layers')
   const same=['provider','model','gguf','url'].every(key=>base[key]===data[key])
   const count=Object.hasOwn(input,'parameterCount') || same ? data.parameterCount : undefined
+  const accessSource=Object.hasOwn(input,'accessSource') || same ? data.accessSource : undefined
   return {
     ...fields(data, ['model', 'gguf', 'llamaPath','mmproj']),
     ...(Number.isSafeInteger(count) && count>0 ? {parameterCount:count} : {}),
+    ...(['engine','catalog','registry','unknown'].includes(accessSource)?{accessSource}:{}),
     device, gpuLayers:data.gpuLayers,
     provider: choice(data.provider, ['ollama', 'openai', 'llama'], 'Движок'),
     url: localUrl(data.url),
@@ -82,6 +92,7 @@ export function settings(input, base = defaults) {
   check(!customLanguage || /^\p{L}[\p{L}\p{M} ’'()-]*$/u.test(customLanguage), 'Введите название языка, например «Татарский»')
   check(responseLanguage !== 'custom' || customLanguage, 'Укажите название языка')
   check(typeof data.projectContext==='boolean','Проверьте настройку контекста проекта')
+  check(typeof data.quickSites==='boolean','Проверьте настройку быстрой сборки сайтов')
   const ads={...defaults.videoAds,...base.videoAds,...object(input.videoAds===undefined?{}:input.videoAds)}
   choice(ads.placement,['end','middle','interval'],'Расположение рекламы')
   check(Number.isInteger(ads.interval) && ads.interval>=1 && ads.interval<=300,'Укажите интервал от 1 до 300 секунд')
@@ -98,10 +109,11 @@ export function settings(input, base = defaults) {
   const routing=modelRouting(data.routing,base.routing)
   const taskMode=choice(data.taskMode,taskModes.map(([id])=>id),'Режим модели')
   const continuous=data.mode==='agent' && continuousAllowed({model,routing})
-  if (input?.taskMode==='continuous') check(continuous,'Непрерывный режим доступен для средних и топовых моделей')
+  if (input?.taskMode==='continuous') check(continuous,cloudInUse({model,routing})?localOnlyNotice:
+    'Непрерывный режим доступен для средних и топовых моделей')
   return {
     model,routing,videoAds:{placement:ads.placement,interval:ads.interval},continuousMinutes:data.continuousMinutes,
-    responseLanguage, customLanguage, projectContext:data.projectContext,
+    responseLanguage, customLanguage, projectContext:data.projectContext, quickSites:data.quickSites,
     paths, permissions: access,
     steps: Math.floor(number(data.steps, 1, 30)),
     theme: choice(data.theme, ['light', 'dark', 'system'], 'Тема'),

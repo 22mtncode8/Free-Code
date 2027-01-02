@@ -30,7 +30,8 @@ export function estimateModels(data, selection) {
     image==='photo'?5*GiB:image==='fast'?2.4*GiB:0)
   const available=Math.min(hardware.ramBytes*0.76,hardware.freeRamBytes+hardware.ramBytes*0.07)
   const reserve=(image==='none'?0.55:1.35)*GiB
-  const space=hardware.freeDiskBytes==null || hardware.freeDiskBytes>=total+reserve
+  const runtimeMissing=hardware.profileFree==null?0:Math.max(0,runtime+GiB*.25-hardware.profileFree)
+  const space=!runtimeMissing && (hardware.freeDiskBytes==null || hardware.freeDiskBytes>=total+reserve)
   return {total,space,memory:needed<=available,needed,available,
-    missing:space?0:Math.ceil(total+reserve-hardware.freeDiskBytes)}
+    missing:space?0:Math.ceil(Math.max(runtimeMissing,total+reserve-hardware.freeDiskBytes))}
 }

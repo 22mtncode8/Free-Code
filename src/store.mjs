@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { object, string, check } from './validate.mjs'
 import { projectRoot } from './paths.mjs'
 import { settings } from './settings.mjs'
+import { cloudInUse } from '../public/capabilities.mjs'
+import { installTaskJournal, journalStatus } from './task-journal.mjs'
 
 const label = name => string(name, 'Название', 100).trim()
 const id = () => randomUUID()
@@ -12,7 +14,7 @@ const id = () => randomUUID()
 export async function openStore(dir, seed = {}) {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const store = new Store(await realpath(dir))
-  if (!store.get('settings')) store.set('settings', settings(seed))
+  if (!store.get('settings')) store.saveSettings(settings(seed))
   if (!store.get('installed')) store.set('installed', ['files', 'code'])
   if (!store.projects().length) await store.createProject('Мой проект')
   return store
@@ -32,6 +34,7 @@ class Store {
       'CREATE TABLE IF NOT EXISTS checkpoints (chat TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE, data TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, data TEXT NOT NULL)'
     ].join(';'))
+    installTaskJournal(this.db)
   }
   close() { this.db.close() }
   get(k) {
@@ -39,10 +42,21 @@ class Store {
     return row && JSON.parse(row.value)
   }
   set(k,v) { this.db.prepare('INSERT OR REPLACE INTO prefs VALUES (?,?)').run(k, JSON.stringify(v)) }
-  config() { return settings(this.get('settings')) }
+  config() {
+    const saved=this.get('settings')
+    // Older versions persisted true even when nobody selected templates.
+    // Read that legacy default as off without updating a profile on open.
+    if (saved.quickSites===true && saved.quickSitesOptIn!==true) saved.quickSites=false
+    // Older versions permitted a long-running plan on a paid endpoint.
+    if (saved.taskMode==='continuous' && cloudInUse(saved)) saved.taskMode='normal'
+    return settings(saved)
+  }
+  saveSettings(config) {
+    this.set('settings',config.quickSites?{...config,quickSitesOptIn:true}:config)
+  }
   configure(input) {
     const next = settings(input, this.config())
-    this.set('settings', next)
+    this.saveSettings(next)
     return next
   }
   transaction(work) {
@@ -57,6 +71,12 @@ class Store {
     }
   }
   saveComponent(id,metadata) {
+    // Committing a new native renderer explicitly replaces any per-task override.
+    if (id==='image' && this.get('mediaModels')?.generateImage) {
+      const current=this.get('mediaModels')
+      delete current.generateImage
+      this.set('mediaModels',current)
+    }
     const installed=[...new Set([...this.get('installed'),id])]
     this.set('components',{...this.get('components'),[id]:metadata})
     this.set('installed',installed)
@@ -119,6 +139,50 @@ class Store {
       this.db.prepare('DELETE FROM chats WHERE id=?').run(uuid)
       if (!this.chats().some(c => c.project === project)) this.createChat(project)
     }
+  }
+  pinnedModel(config,pin) {
+    const available=[config.model,...['code','analysis','vision'].map(key=>config.routing[key])]
+    return available.find(item=>item && JSON.stringify(item)===JSON.stringify(pin))
+  }
+  projectConfig(project) {
+    const config=this.config()
+    const pin=this.get('pin:'+project)
+    if (!pin) return config
+    const model=this.pinnedModel(config,pin)
+    check(model,'Закреплённая модель изменилась. Выберите её заново или снимите закрепление.')
+    check(model.provider!=='remote','Для закрепления выберите локальную модель или снимите закрепление.')
+    return {...config,model,routing:{...config.routing,enabled:false,code:null,analysis:null,vision:null}}
+  }
+  unfinished(chat) {
+    this.chat(chat)
+    const request=this.db.prepare("SELECT seq,content,detail FROM messages WHERE chat=? AND role='user' ORDER BY seq DESC LIMIT 1").get(chat)
+    if (!request) return null
+    const detail=JSON.parse(request.detail)
+    const task=this.get('task:'+chat)
+    const run=journalStatus(this.db,request.seq)
+    const recoverable=run?.resumable===1 && ['running','paused'].includes(run.status)
+    if(run ? !recoverable : !task || task.seq!==request.seq) return null
+    const steps=this.messages(chat,100).filter(m=>m.seq>request.seq)
+    const last=steps.at(-1)
+    // A shutdown after the final answer but before the finish marker is
+    // different from a partial answer or a missing tool receipt.
+    if(run && last?.role==='assistant' && !last.detail.stopped &&
+      !this.db.prepare("SELECT 1 FROM task_steps WHERE task=? AND status='started'").get(request.seq)) return null
+    const files=[...new Set(steps.filter(m=>m.role==='tool' && !m.detail.failed && m.detail.path).map(m=>m.detail.path))]
+    return {seq:request.seq,content:request.content,detail,files,recoverable:!!recoverable,
+      step:steps.at(-1)?.detail.tool || (task?.seq===request.seq && task.stage) || 'Работа прервана'}
+  }
+  taskStage(chat,seq,stage) {
+    this.set('task:'+chat,stage?{seq,stage}:null)
+  }
+  lastSite(chat) {
+    const {project}=this.chat(chat)
+    return this.db.prepare(`SELECT json_extract(m.detail,'$.path') AS entry
+      FROM messages m JOIN chats c ON c.id=m.chat
+      WHERE c.project=? AND m.role='tool' AND NOT coalesce(json_extract(m.detail,'$.failed'),0)
+      AND json_extract(m.detail,'$.tool') IN ('site.open','files.create','code.edit')
+      AND json_extract(m.detail,'$.path') LIKE '%.html'
+      ORDER BY (m.chat=?) DESC,m.seq DESC LIMIT 1`).get(project,chat)?.entry
   }
   messages(chat, limit = 100, before = Number.MAX_SAFE_INTEGER) {
     this.chat(chat)

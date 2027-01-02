@@ -3,11 +3,12 @@ import { $, $$, api, stream, close, modal, panel, fmtSize, shortModel, button, f
 import { languages } from './languages.mjs'
 import { efforts, taskModes } from './choices.mjs'
 import { modelNav } from './model-nav.mjs'
-import { durations } from './continuous-ui.mjs'
-import { capability, continuousAllowed, tierNames } from './capabilities.mjs'
-import { t, catalogText } from './i18n.mjs'
+import { continuousNotice, durations } from './continuous-ui.mjs'
+import { capability, cloudInUse, continuousAllowed, tierNames } from './capabilities.mjs'
+import { t, catalogText, locale } from './i18n.mjs'
 import { deviceLabel, devices, graphicsOptions, roles } from './model-setup.mjs'
 import { setupLabel } from './installer.mjs'
+import { quickSitesControl } from './quality-ui.mjs'
 
 const engines = [['llama','Файл GGUF'],['ollama','Ollama'],['openai','LM Studio']]
 const groups = [['general','Основные'],['model','Модель'],['permissions','Разрешения'],['paths','Программы']]
@@ -30,6 +31,8 @@ function transferLabel(label) {
   const parts=/^(Проверяю|Проверка|Загрузка|Скачиваю|Распаковываю|Импорт GGUF|Подключение к GitHub)( .+)$/.exec(label)
   return parts ? t(parts[1])+parts[2] : label
 }
+
+import { telegramPanel } from './telegram-panel.mjs'
 
 export function preferences(app) {
   const { s } = app
@@ -59,13 +62,19 @@ export function preferences(app) {
         +hint('Язык меняется во всех чатах. Для языка вне списка интерфейс останется на доступном языке.')
         +'<div class="pair">'+control('Режим модели','taskMode',taskModes.filter(([id])=>id!=='continuous'||continuousAllowed(c)),c.taskMode)+control('Доступ','mode',modes,c.mode)+'</div>'
         +control('Время работы','continuousMinutes',durations,String(c.continuousMinutes))
-        +([c.model,...Object.values(c.routing)].some(m=>m?.provider==='remote')
-          ?'<p class="remote-cost" id="time-cost">'+esc(t('В непрерывном режиме модель отправляет много запросов. Поставщик API может взимать плату за каждый из них.'))+'</p>':'')
+        +(cloudInUse(c)?'<p class="remote-cost">'+esc(continuousNotice())+'</p>':'')
         +'<label class="line preference"><input type="checkbox" name="projectContext" '+(c.projectContext?'checked':'')+'>'+esc(t('Учитывать файлы проекта'))+'</label>'
         +hint('Модель читает подходящие файлы текущего проекта с разрешения на чтение.')
+        +quickSitesControl(c.quickSites)
         +area('instructions','Мои инструкции для всех моделей',c.instructions,3,'Например, отвечай кратко и приводи примеры.')
+        +(s.installed.includes('telegram')?button('telegram','phone','Telegram · Управление с телефона','','secondary'):button('install','phone','Установить управление с телефона','telegram','secondary'))
+        +button('updates','refresh','Обновления','','secondary')
     } else if (tab==='model') {
       fields = picker()+effortButtons(c.effort)
+        +hint(c.model.accessSource==='unknown'
+          ?'Уровень модели не подтверждён движком. Доступны файлы проекта, компьютер и другие базовые инструменты.'
+          :capability(c.model)==='basic'?'Базовые инструменты.':'Базовые и расширенные инструменты.')
+        +hint('Для анализа снимка выберите совместимую модель зрения в распределении задач. Free Code спросит разрешение перед отправкой экрана.')
         +'<label class="line preference"><input type="checkbox" name="routing" '+(c.routing.enabled?'checked':'')+'>'+esc(t('Подбирать модель для каждой задачи'))+'</label>'
         +'<div class="pair">'+field('context','Контекст, токенов',c.model.context,'','type="number" required min="1024" max="262144"')
         +field('temperature','Температура',c.model.temperature,'','type="number" required min="0" max="2" step="0.05"')+'</div>'
@@ -105,7 +114,6 @@ export function preferences(app) {
         if (option) option.disabled=mode.value!=='agent'
         if (mode.value!=='agent' && taskMode.value==='continuous') taskMode.value='normal'
         continuousMinutes.closest('label').hidden=taskMode.value!=='continuous'
-        if ($('#time-cost')) $('#time-cost').hidden=taskMode.value!=='continuous'
       }
       mode.onchange=taskMode.onchange=updateModes
       updateModes()
@@ -150,7 +158,7 @@ export function preferences(app) {
     const m = modelDraft
     const engine = m.provider
     const availableEngines=directProfile()?[...engines,['directml','DirectML']]:engines
-    const starter = `<div class="info"><h3>${esc(t('Быстрый старт на Windows'))}</h3>${hint('Qwen2.5 Coder 0.5B и llama.cpp. Компактная модель для коротких запросов и небольших функций. Обработка на процессоре, понадобится 700 МБ свободного места.')}${button('starter','download','Скачать и подключить · 519 МБ','','primary')}</div>`
+    const starter = `<div class="info">${hint('Qwen2.5 Coder 0.5B и llama.cpp. Компактная модель для коротких запросов и небольших функций. Обработка на процессоре, понадобится 700 МБ свободного места.')}${button('starter','download','Скачать и подключить · 519 МБ','','secondary')}</div>`
     const ollama = engine==='ollama'
     const selector = engine==='directml' ? '<p class="hint">'+esc(m.model)+'</p>' : engine==='llama'
       ? hint('Откройте скачанный файл GGUF. Free Code проверит его перед подключением.')
@@ -177,7 +185,7 @@ export function preferences(app) {
       ${transferOptions}
       ${effortButtons(s.config.effort)}
       ${submit('Подключить')}</form>`
-      + (s.starter ? '<details class="info"><summary>'+esc(t('Установить стартовую модель'))+'</summary>'+starter+'</details>':'')
+      + (s.starter ? '<details class="info"><summary>'+esc(locale()==='ru'?'Режим совместимости · Qwen2.5 Coder 0.5B':'Compatibility · Qwen2.5 Coder 0.5B')+'</summary>'+starter+'</details>':'')
       + (ollama?'<p class="hint">'+esc(t('Для Ollama требуется запущенное приложение.'))+' <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">'+esc(t('Скачать Ollama'))+'</a></p>':'')
       +assignments(),'wide')
     bindEffort(true)
@@ -231,7 +239,7 @@ export function preferences(app) {
         return
       }
       out.innerHTML = (connect?hint('Выберите установленную модель из списка.'): '')
-        + (found.length ? found.map(({name,size,parameterCount,device,gpuName,offloadedLayers,totalLayers,acceleration,gpuCount})=>`<button type="button" class="row" data-action="use-model" data-id="${esc(name)}">${icon('cpu')}<span class="ellipsis">${esc(name)} · ${esc(t(tierNames[capability({name,parameterCount,provider:m.provider})]))}</span><small class="last" title="${esc(gpuName)}">${offloadedLayers?offloadedLayers+'/'+totalLayers+' · ':''}${device?esc(deviceLabel({device,acceleration,gpuCount}))+' · ':''}${size?fmtSize(size):''}</small></button>`).join('') : hint('Список пуст. Скачайте или импортируйте модель.'))
+        + (found.length ? found.map(({name,size,parameterCount,accessSource,device,gpuName,offloadedLayers,totalLayers,acceleration,gpuCount})=>`<button type="button" class="row" data-action="use-model" data-id="${esc(name)}">${icon('cpu')}<span class="ellipsis">${esc(name)} · ${esc(t(tierNames[capability({name,parameterCount,accessSource,provider:m.provider})]))}</span><small class="last" title="${esc(gpuName)}">${offloadedLayers?offloadedLayers+'/'+totalLayers+' · ':''}${device?esc(deviceLabel({device,acceleration,gpuCount}))+' · ':''}${size?fmtSize(size):''}</small></button>`).join('') : hint('Список пуст. Скачайте или импортируйте модель.'))
       const names=$('#model-names',form)
       if (names) names.innerHTML = opt(found.map(f=>[f.name,f.name]),m.model)
     } catch (e) {
@@ -282,6 +290,7 @@ export function preferences(app) {
   panel.addEventListener('close',()=>{transfer?.abort();scanning?.abort()})
   return {
     actions: {
+      telegram:()=>s.installed.includes('telegram')?telegramPanel():app.installPhone(),
       settings: id=>settings(id||'general'), 'advanced-models': ()=>models(), engine:id=>{
         scanning?.abort()
         models(id,id==='directml'?directProfile():modelForm(),$('#model-form').elements.role.value)
@@ -312,7 +321,8 @@ export function preferences(app) {
       'model-form':()=>scan(true),
       'settings-form':async (form,data)=>{
         const tab = form.dataset.tab
-        const patch = tab==='general' ? {...data,continuousMinutes:Number(data.continuousMinutes),projectContext:data.projectContext==='on'}
+        const patch = tab==='general' ? {...data,continuousMinutes:Number(data.continuousMinutes),
+          projectContext:data.projectContext==='on',quickSites:data.quickSites==='on'}
           : tab==='model' ? {effort:data.effort,steps:Number(data.steps),routing:{enabled:data.routing==='on'},model:{context:Number(data.context),temperature:Number(data.temperature),vision:data.vision==='on'}}
           : {[tab]:data}
         await app.configure(patch)

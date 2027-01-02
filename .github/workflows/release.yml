@@ -46,6 +46,7 @@ jobs:
           if ($env:RELEASE_TAG -cne "v$version") { throw 'Tag and package.json do not match' }
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - run: npm run release
+      - run: node scripts/release-notes.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: Free-Code-release
@@ -55,6 +56,7 @@ jobs:
             dist/Free-Code-source.zip
             dist/Free-Code-site.zip
             dist/SHA256SUMS.txt
+            dist/RELEASE-NOTES.md
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -80,5 +82,5 @@ jobs:
           sha256sum "${files[@]}" | sort > expected.txt
           sort SHA256SUMS.txt | diff -u expected.txt -
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Free Code $RELEASE_TAG" --generate-notes \
+            --title "Free Code $RELEASE_TAG" --notes-file RELEASE-NOTES.md \
             "${files[@]}" SHA256SUMS.txt

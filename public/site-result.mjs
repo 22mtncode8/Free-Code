@@ -28,9 +28,10 @@ function words() {
 
 export function siteResultSlot(message) {
   const {tool,path,failed,skipped}=message.detail||{}
-  if (message.role!=='tool' || failed || skipped || !['files.create','code.edit'].includes(tool) ||
-      typeof path!=='string' || !/\.html$/i.test(path) || !Number.isSafeInteger(message.seq)) return ''
-  return '<section hidden class="site-result" data-site-seq="'+message.seq+'" data-site-path="'+esc(path)+'"></section>'
+  if (message.role!=='tool' || failed || skipped || !['files.create','code.edit','site.react','site.open','site.screenshot'].includes(tool) ||
+      typeof path!=='string' || !(/\.html$/i.test(path) || (tool.startsWith('site.') && /(?:^|\/)src\/(?:main|index)\.[jt]sx?$/i.test(path))) || !Number.isSafeInteger(message.seq)) return ''
+  return '<section hidden class="site-result" data-site-seq="'+message.seq+'" data-site-path="'+esc(path)+'"'+
+    (tool.startsWith('site.') && tool!=='site.react'?' data-site-command':'')+'></section>'
 }
 
 // URLs are issued by the preview server. Never use a URL from chat text,
@@ -90,7 +91,7 @@ function request(view,capture,confirmed) {
     if (controller.signal.aborted) return
     try {
       const result=await api('sitePreview',{chat,seq,capture,confirmed},controller.signal)
-      view.preview=validate(result,capture)
+      view.preview=validate(result,capture || !!result.screenshot)
     } catch (error) {
       if (controller.signal.aborted) return
       view.error=error.message||words().error
@@ -142,7 +143,8 @@ export function renderSiteResults(state,task,thread) {
       view={node,seq,chat,entry:node.dataset.sitePath,controller:new AbortController(),busy:false,
         readConsent:p.read==='ask',canCapture,autoCapture,canPublish:mode==='agent' && p.web!=='deny'}
       previews.set(key,view)
-      if (!view.readConsent) request(view,autoCapture,false)
+      if (node.hasAttribute('data-site-command')) request(view,false,false)
+      else if (!view.readConsent) request(view,autoCapture,false)
       else update(view)
     } else {
       view.node=node

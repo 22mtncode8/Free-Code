@@ -42,6 +42,31 @@ test('desktop rejects non-numeric coordinates, control text and unknown keys bef
   ]) await assert.rejects(run('desktop.' + command, { title: 'test', x: 0, y: 1, ...args }, ctx), /число|допустимо|строк|поле|\.png/i)
 })
 
+test('window screenshots preserve pixel origin, validate dimensions and retain legacy full-screen output',async t=>{
+  const ctx=await project(t)
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6ZQAAAABJRU5ErkJggg==','base64')
+  const region={x:-1280,y:-20,width:1,height:1,title:'Fixture'}
+  const requests=[]
+  ctx.desktopGuard={command:async request=>{requests.push(request);return request.action==='screenshot'?png:{...region,frame:'private-frame',png:png.toString('base64')}}}
+  const window=await run('desktop.screenshot',{title:'Fixture',output:'window.png'},ctx)
+  assert.deepEqual(window,{imagePath:'window.png',screenRegion:region})
+  assert.deepEqual(requests[0],{action:'screenshotWindow',title:'Fixture'})
+  assert.deepEqual(await readFile(join(ctx.root,'window.png')),png)
+  assert.deepEqual(await run('desktop.screenshot',{output:'full.png'},ctx),{imagePath:'full.png'})
+  assert.deepEqual(requests[1],{action:'screenshot'})
+  await assert.rejects(run('desktop.click',{title:'Fixture',space:'image',x:0,y:0},ctx),/координат/)
+  assert.equal(requests.length,2)
+  await run('desktop.move',{title:'Fixture',x:70,y:50,frame:'fake'},{...ctx,observedFrame:'real'})
+  assert.deepEqual(requests[2],{action:'move',title:'Fixture',x:70,y:50,frame:'real'})
+  ctx.desktopGuard.command=async()=>({...region,png:png.toString('base64')})
+  await assert.rejects(run('desktop.screenshot',{title:'Fixture',output:'missing.png'},ctx),/границы/)
+  await assert.rejects(readFile(join(ctx.root,'missing.png')),/ENOENT/)
+  ctx.desktopGuard.command=async()=>({...region,frame:'private-frame',width:2,png:png.toString('base64')})
+  await assert.rejects(run('desktop.screenshot',{title:'Fixture',output:'bad.png'},ctx),/границы/)
+  await assert.rejects(readFile(join(ctx.root,'bad.png')),/ENOENT/)
+  await assert.rejects(run('desktop.screenshot',{title:'Free Code',output:'blocked.png'},ctx),/Free Code/)
+})
+
 test('desktop rejects Free Code dialogs while allowing ordinary static browser pages', async () => {
   for (const name of ['Free Code', 'Free Code - Google Chrome', ' Free Code — Личный — Microsoft Edge ', 'FREE CODE | Microsoft Edge']) {
     assert.throws(() => targetTitle(name), /Free Code/)

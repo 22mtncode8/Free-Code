@@ -66,7 +66,8 @@ async function collect(folder, current = folder) {
     const name = current + '/' + item.name
     if (item.isSymbolicLink()) throw Error('Ссылка в составе приложения: ' + name)
     if (item.isDirectory()) result.push(...await collect(folder, name))
-    else if (item.isFile() && formats[folder].test(item.name)) result.push(name)
+    else if (item.isFile() && (formats[folder].test(item.name) ||
+      /^src\/engines\/(?:[a-z_]+\.py|windows-312\.json|sources\.json)$/.test(name))) result.push(name)
   }
   return result
 }
@@ -91,6 +92,13 @@ async function build(temp) {
     files.push(...await collect(folder))
   }
   for (const name of ['src/start.mjs', 'src/server.mjs', 'public/index.html', 'public/app.mjs', 'public/style.css',
+    'src/completion-policy.mjs','src/models/cloud-chain.mjs','public/cloud-mode.mjs','public/cloud-catalog.mjs',
+    'src/studio/python-window.mjs','src/diagnostics/animation-output.mjs','src/diagnostics/jsx-design.mjs',
+    'src/window-task.mjs','src/screen-capture.mjs','src/react-artwork.mjs','src/python-repair.mjs','src/diagnostics/python-draft.mjs','src/react-project.mjs','src/react-bundle.mjs','src/setup/pinned-react.mjs',
+    'public/agent-output.mjs','public/continuous-ui.mjs',
+    'src/engines/windows-312.json','src/engines/sources.json','src/engines/bootstrap.py','src/engines/tensors.py',
+    'src/engines/disk_moe.py','src/engines/transformers_worker.py','src/engines/media_worker.py',
+    'public/model-lab.mjs','public/visitor.mjs','public/studio.mjs','public/design-sources-index.mjs',
     'public/models.css','public/model-setup.mjs','public/app.ico','src/models/DirectMLChat.cs',
     'src/plugins/workbench/Desktop.cs','src/plugins/workbench/windows.ps1','src/setup/adapters.ps1']) {
     if (!files.includes(name)) throw Error('Нет обязательного файла ' + name)

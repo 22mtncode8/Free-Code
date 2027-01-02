@@ -31,7 +31,8 @@ test('all plugins have an installation plan and built-ins never need network or 
   assert.equal(plans.speech.byLanguage.ja,22477236)
   assert.equal(plans.speech.byLanguage.ru,22477236+63201294+4823)
   const config=api.state().config
-  for (const id of ['files','code','terminal','sound']) {
+  for (const id of ['navigator','quality','layout']) assert.ok(!api.state().installed.includes(id))
+  for (const id of ['files','code','terminal','sound','navigator','quality']) {
     await install(id)
     assert.equal(events.at(-1).type,'installed')
     assert.ok(api.state().installed.includes(id))
@@ -39,6 +40,21 @@ test('all plugins have an installation plan and built-ins never need network or 
   assert.equal(api.state().components.terminal.component,'Node.js')
   assert.deepEqual(api.state().config,config)
   await assert.rejects(install('../bad'),/не найден/)
+})
+
+test('layout reuses a configured browser without activating other plugins or changing permissions',async t=>{
+  const {home,api,store,install,events}=await fixture(t)
+  const browserPath=path.join(home,'msedge.exe')
+  await writeFile(browserPath,'fixture only')
+  const config=store.configure({model:{model:'Tiny 1.5B'},paths:{browserPath}})
+  assert.deepEqual(plans.layout,plans.web)
+  await install('layout')
+  assert.equal(events.at(-1).type,'installed')
+  const state=api.state()
+  assert.equal(state.components.layout.component,'Microsoft Edge')
+  assert.ok(state.installed.includes('layout') && !state.installed.includes('web'))
+  assert.deepEqual(state.config,config)
+  assert.deepEqual(catalog.find(p=>p.id==='layout').tools[0].permissions,['read','browser','web','launch'])
 })
 
 test('setup publishes a single verified result and retains shared paths on uninstall',async t=>{

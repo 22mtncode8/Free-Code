@@ -14,7 +14,27 @@ dialog.model-wizard {width:min(650px,calc(100vw - 28px))}
 .machine-specs small,.installed-model small,.vision-option small,.role-row bdi {color:var(--sub);font-size:12px}
 .machine-specs bdi {font-size:13px;overflow-wrap:anywhere;line-height:1.35;margin-top:3px;font-weight:550;letter-spacing:-.1px}
 #model-set fieldset {border:none;margin:0;padding:0;min-width:0}
-.model-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin:0 0 20px;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+.model-nav {display:grid;grid-template-columns:1.35fr 1fr 1.15fr .7fr 1.15fr;gap:4px;padding:4px;margin:0 0 20px;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+#hf-search {overflow-wrap:anywhere}
+#hf-search form,.hf-head,.hf-links,.hf-head small {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#hf-search .weight-search {flex:1 1 200px;width:auto;min-width:0}
+#hf-search input {min-width:0;flex:1}
+#hf-search a {color:var(--text);text-decoration:underline;text-underline-offset:3px}
+#hf-search a:hover {color:var(--sub)}
+#hf-search [role=status] {margin:20px 0 10px;color:var(--sub);font-size:12px}
+#hf-search ul {list-style:none;padding:0;margin:0;display:grid;gap:12px}
+#hf-search li {border-radius:14px;border:1px solid var(--line);padding:16px}
+.hf-head {justify-content:space-between;font-size:15px;font-weight:600}
+.hf-head small {color:var(--sub);font-weight:400;gap:6px}
+#hf-search dl {display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px;line-height:1.45}
+#hf-search dt {color:var(--sub)}
+#hf-search dd {margin:0}
+.hf-links {font-size:13px;gap:12px 20px}
+@media (max-width:520px) {
+  #hf-search dl {display:block}
+  #hf-search dt {margin-top:8px}
+  #hf-search form button {width:100%}
+}
 .model-nav button {padding:8px 5px;line-height:1.35;gap:7px;font-size:13px;font-weight:550;color:var(--sub);overflow-wrap:anywhere}
 .model-nav [aria-current] {background:var(--hover);box-shadow:0 1px 3px #0001;color:var(--text)}
 .machine-heading h3 {color:var(--text)}

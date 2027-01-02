@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import { extname } from 'node:path';
 import { localUrl, object } from '../../validate.mjs';
 import { localImage } from '../../setup/diffusion.mjs';
+import { renderSitePhoto } from '../../site-photo.mjs';
 import { destination, encode, ffmpeg, number, save, string } from './common.mjs';
 
 const signature = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -199,6 +200,8 @@ async function render(args, ctx, animated) {
 }
 
 async function generate(args, ctx) {
+  // This flag is set by the application, never by plugin arguments.
+  if (ctx.websitePhoto) return renderSitePhoto(ctx,string(args.prompt,4000));
   args = drawingArgs(args);
   const target = await destination(ctx, args.output, '.png');
   const width = number(args.width, 128, 1536, 512, true);
@@ -206,7 +209,7 @@ async function generate(args, ctx) {
   if (width % 8 || height % 8) throw new Error('Размеры изображения должны быть кратны 8.');
   const prompt = string(args.prompt, 4000);
   const seed = number(args.seed, -1, 4294967295, -1, true);
-  const native = ctx.settings.sdEngine === 'native' ||
+  const native = !!ctx.assignedImage || ctx.settings.sdEngine === 'native' ||
     (ctx.settings.sdEngine !== 'webui' && ctx.components?.image?.backend === 'native');
   if (native) {
     const result = await localImage(ctx, target, { prompt, width, height, seed,

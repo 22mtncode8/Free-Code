@@ -11,14 +11,16 @@ import { defaults } from '../settings.mjs'
 import { languageFor } from '../../public/i18n.mjs'
 
 const media={component:'FFmpeg + FFprobe',bytes:ffmpegBytes}
+const browser={component:'Chrome / Edge',bytes:browserBytes}
 export const plans = {
-  files:{},code:{},sound:{},terminal:{component:'Node.js'},
+  telegram:{},files:{},code:{},navigator:{},quality:{},sound:{},terminal:{component:'Node.js'},
+  lucide:{},reactbits:{},awesome:{},motion:{},shadcn:{},radix:{},
   review:{component:'Git',bytes:gitBytes},
   image:{component:'Stable Diffusion · SDXS',bytes:diffusionBytes,sizes:diffusionSizes},
   video:media,animation:media,
   speech:{component:'Windows / Piper / eSpeak NG',bytes:voiceBytes,byLanguage:voiceSizes},
   desktop:{component:'Windows PowerShell'},
-  web:{component:'Chrome / Edge',bytes:browserBytes},
+  web:browser,layout:browser,
   unity:{component:'Unity Hub',bytes:installers.unity.bytes},roblox:{component:'Roblox Studio',bytes:installers.roblox.bytes}
 }
 
@@ -50,11 +52,12 @@ export function pendingSetup(call,config,components,locale) {
   return null
 }
 
-export async function setupPlugin(id,{home,config,language,progress,signal,preferDirectML=false}) {
+export async function setupPlugin(id,{home,modelHome=home,config,language,progress,signal,preferDirectML=false}) {
   signal.throwIfAborted()
   const options={home,paths:config.paths,progress,language,signal,...packageTools({home,progress,signal})}
   switch(id) {
     case 'image': return setupDiffusion({...options,preferDirectML,hardware:await inspectHardware(home),
+      obtain:packageTools({home:modelHome,progress,signal}).obtain,
       withDevice:work=>withLocalRuntime(signal,work,true)})
     case 'video':
     case 'animation': return setupVideo(options)
@@ -62,10 +65,20 @@ export async function setupPlugin(id,{home,config,language,progress,signal,prefe
     case 'review': return setupGit(options)
     case 'unity':
     case 'roblox': return prepareEditor(id,await setupWorkbench(id,options),options)
+    case 'layout': return setupWorkbench('web',options)
     case 'desktop':
     case 'web': return setupWorkbench(id,options)
+    case 'telegram':
     case 'files':
     case 'code':
+    case 'navigator':
+    case 'lucide':
+    case 'reactbits':
+    case 'awesome':
+    case 'motion':
+    case 'shadcn':
+    case 'radix':
+    case 'quality':
     case 'terminal':
     case 'sound': return {component:plans[id].component || ''}
     default: throw Error('Плагин не найден')

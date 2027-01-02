@@ -214,7 +214,7 @@ export function apiHub(app) {
     const box=$('#api-consent',form)
     const update=event=>{
       if(event && event.target!==box) box.checked=false
-      const same=enabled && modelId(form)===model.model &&
+      const same=enabled && !model.cloudId && modelId(form)===model.model &&
         form.elements.capability.value===model.capability && $('#api-vision',form).checked===model.vision
       $('#api-data',form).hidden=box.disabled=same
       const connect=$('button[type=submit]',form)
@@ -233,7 +233,7 @@ export function apiHub(app) {
     const box=$('#api-consent',form)
     if(!box.checked || box.disabled) return
     const profileId=form.dataset.profile
-    const model={provider:'remote',profileId,model:modelId(form),context:32768,
+    const model={provider:'remote',profileId,cloudId:null,model:modelId(form),context:32768,
       vision:$('#api-vision',form).checked,capability:form.elements.capability.value}
     return run(form,async signal=>{
       const patch={model,routing:{enabled:false,analysis:null,code:null,vision:null}}

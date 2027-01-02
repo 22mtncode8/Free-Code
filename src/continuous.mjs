@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { solveSnippet } from './continuous-snippets.mjs'
 import { projectLoop, testPolicy } from './continuous-project.mjs'
+import { scriptResult } from './diagnostics/commands.mjs'
 import { arithmeticCheck, includesResult } from './numeric-check.mjs'
-import { continuousAllowed } from '../public/capabilities.mjs'
+import { cloudInUse, continuousAllowed, localOnlyNotice } from '../public/capabilities.mjs'
 import { languageRule } from './language.mjs'
 import { parseCall } from './skills.mjs'
 import { asText, check } from './validate.mjs'
@@ -61,6 +62,33 @@ async function interruptible(signal,operation) {
 const digest=value=>createHash('sha256').update(value).digest('hex')
 const signature=({tool,args})=>digest(tool+JSON.stringify(Object.entries(args).sort()))
 const fileKey=file=>typeof file==='string'?file.replaceAll('\\','/'):''
+const fileChecks=new Set(['quality.check','layout.check'])
+
+// Keep failures tied to their specific check, even when execution threw
+// before returning an exit code. Never persist shell arguments in a plan.
+function checkKey({tool,args}) {
+  if (tool==='terminal.run') return tool+' #'+digest(JSON.stringify([args.command,args.args || []])).slice(0,16)
+  if (!fileChecks.has(tool)) return tool
+  const file=fileKey(args.path)
+  return tool+' '+(file.length<=300?file:file.slice(0,280)+'… #'+digest(file).slice(0,16))
+}
+
+export function failedAction({tool,args},result) {
+  if (result?.failed===true || result?.skipped===true || result?.ok===false || result?.ok===null) return true
+  if ((tool==='terminal.run' || Number.isInteger(result?.exitCode)) && result?.exitCode!==0) return true
+  // A direct Node run can bypass project discovery. In particular, Node
+  // returns zero even when every test was skipped or none were found.
+  if (tool==='terminal.run' && /(?:^|[\\/])node(?:\.exe)?$/i.test(args.command) &&
+      args.args?.length===1 && args.args[0]==='--test') {
+    const output=[result.stdout,result.stderr].join('\n')
+    return scriptResult({kind:'test',runner:'node',label:'node --test'},{exitCode:0,output}).ok!==true
+  }
+  if (!fileChecks.has(tool)) return false
+  // Static checks report errors and warnings separately, without a boolean
+  // verdict. Layout checks also require an explicit, complete browser verdict.
+  if (!Array.isArray(result?.errors) || result.errors.length || fileKey(result.path)!==fileKey(args.path)) return true
+  return tool==='layout.check' && (result.ok!==true || result.blocked>0)
+}
 
 function verified(write,content) {
   if (write.hash) return digest(content)===write.hash
@@ -76,6 +104,7 @@ export async function runContinuous({
   execute,collect,save,send,localize,resume,checkpoint,tools=[],isPrivateTool,sourceOnly=false,revise=generate,
   autoTests=false,resumeSource,memory=''
 }) {
+  check(!cloudInUse(config) && !cloudInUse(analysis),localOnlyNotice)
   check(continuousAllowed(config) && continuousAllowed(analysis),'Для этого плагина выберите среднюю или топовую модель')
   const state = start(question,config.continuousMinutes===120 ? 120 : 60,resume)
   const clock = new AbortController()
@@ -217,8 +246,7 @@ export async function runContinuous({
     }
     const more = readback && !error && typeof result?.content==='string' && result.totalLines>=args.start+args.lines
     if (readback && !error) readback.pages.push(result?.content)
-    const failed = !!error || result?.failed===true || result?.ok===false ||
-      (tool==='terminal.run' && result?.exitCode!==0) || (Number.isInteger(result?.exitCode) && result.exitCode!==0) ||
+    const failed = !!error || failedAction(call,result) ||
       !!(readback && !more && (typeof result?.content!=='string' || !verified(readback.write,readback.pages.join('\n'))))
     const output = error?.message ?? result ?? ''
     const receipt = {tool,failed}
@@ -259,12 +287,8 @@ export async function runContinuous({
     if (!hidden && result?.revision) detail.revision = result.revision
     if (error?.blocked) detail.blocked = true
     save('tool',hidden ? asText(receipt) : asText(output),detail)
-    // A passing, unrelated shell command cannot erase a failing test. Keep only
-    // the signature in the checkpoint, never the command, arguments or output.
-    const commandId = tool==='terminal.run' && !error
-      ? ' #'+createHash('sha256').update(JSON.stringify([args.command,args.args || []])).digest('hex').slice(0,16) : ''
     const readName = 'files.read '+clip(args.path,300)
-    const checkName = readback && !error ? 'mismatch '+clip(args.path,300) : tool+commandId
+    const checkName = readback && !error ? 'mismatch '+clip(args.path,300) : checkKey(call)
     const verifyWrite = !failed && ['files.create','code.edit'].includes(tool) && installed.has('files.read')
     if (verifyWrite) {
       if (!state.pendingChecks.includes(readName)) state.pendingChecks.push(readName)

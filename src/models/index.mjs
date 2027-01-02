@@ -3,22 +3,28 @@ import { parameterCount } from '../../public/capabilities.mjs'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
-import { events, localBase, query, send } from './http.mjs'
+import { checkReplyPart, events, localBase, query, send } from './http.mjs'
 import { inspectGGUF, modelTimeout, startLlama, stopModels as stopLlama } from './llama.mjs'
+import { stopResident } from '../engines/resident.mjs'
+import { pythonChat, pythonStatus } from './python-runtime.mjs'
+import { isPrivateEngine } from './local-registry.mjs'
+import { verifyGGUFProfile } from './gguf-integrity.mjs'
+import { modelFolder } from './storage.mjs'
 import { directMLStatus, directMLChat, stopDirectML } from './directml.mjs'
 import { remoteAction, remoteChat } from './remote.mjs'
 
 export async function stopModels() {
-  await Promise.all([stopLlama(),stopDirectML()])
+  await Promise.all([stopLlama(),stopDirectML(),stopResident()])
 }
 
 // llama.cpp has one resident model. Switching roles waits for the entire
 // previous response, including its last token, even in a different chat.
 let tail=Promise.resolve()
-export function withLocalRuntime(signal,work,release=false) {
+export function withLocalRuntime(signal,work,release=false,keepTransformers=false) {
   const task=tail.then(async()=>{
     signal?.throwIfAborted()
     if (release) await stopModels()
+    else if (!keepTransformers) await stopResident()
     signal?.throwIfAborted()
     return work()
   })
@@ -70,13 +76,16 @@ function identifyModel(item) {
 }
 
 export async function listModels(config, signal, { identify=false }={}) {
+  if (isPrivateEngine(config)) return withLocalRuntime(signal,()=>pythonStatus(config,signal),true)
   if (config.provider==='remote') return remoteAction(config.remoteStore,{op:'apiModels',id:config.profileId},signal)
   if (config.provider==='directml') return withLocalRuntime(signal,async()=>{
     await stopLlama()
-    return [await directMLStatus({home:config.home,signal})]
+    const modelHome=config.folderId?(await modelFolder(config.remoteStore,config.folderId)).home:config.home
+    return [await directMLStatus({home:config.home,modelHome,signal})]
   })
   if (config.provider === 'llama') {
     return withLocalRuntime(signal,async()=>{
+      await verifyGGUFProfile(config.remoteStore,config,signal)
       await stopDirectML()
       const live = await startLlama({ ...config, context: contextSize(config) }, signal)
       const { name, size } = live
@@ -98,6 +107,7 @@ export async function listModels(config, signal, { identify=false }={}) {
     const name = ollama ? item?.name || item?.model : item?.id
     if (typeof name !== 'string' || !name.trim() || (ollama && isCloud(name, item))) return []
     const result = { name, ...identifyModel(item) }
+    if (identify && typeof item.type==='string') result.type=item.type.toLowerCase()
     if (Number.isFinite(item.size)) result.size = item.size
     if (Array.isArray(item.capabilities)) result.capabilities = item.capabilities.filter(c => typeof c === 'string')
     return [result]
@@ -182,21 +192,38 @@ function formatMessages(messages, vision, ollama) {
 }
 
 export async function chat(config, messages, onToken = () => {}, signal, onRuntime) {
+  if (isPrivateEngine(config)) return withLocalRuntime(signal,async()=>{
+    await Promise.all([stopLlama(),stopDirectML()])
+    return pythonChat(config,messages,onToken,signal,onRuntime)
+  },false,config.provider==='transformers')
   const run=()=>generate(config,messages,onToken,signal,onRuntime)
   if (config.provider==='directml') return withLocalRuntime(signal,async()=>{
     await stopLlama()
     let started=false
-    return directMLChat(config,messages,chunk=>{
+    const modelHome=config.folderId?(await modelFolder(config.remoteStore,config.folderId)).home:config.home
+    return directMLChat({...config,modelHome},messages,chunk=>{
       if (!started) onRuntime?.({device:'gpu'})
       started=true
       return onToken(chunk)
     },signal)
   })
   if (config.provider==='llama') return withLocalRuntime(signal,async()=>{
+    await verifyGGUFProfile(config.remoteStore,config,signal)
     await stopDirectML()
     return run()
   })
   return run()
+}
+
+function localOutputLimit({provider, outputLimit, benchmark, structuredReply}) {
+  if (outputLimit!==undefined && (!Number.isInteger(outputLimit) || outputLimit<1 || outputLimit>8192)) {
+    throw Error('Лимит ответа должен быть целым числом от 1 до 8192 токенов')
+  }
+  if (benchmark) return 64
+  if (structuredReply==='patch' && (provider==='ollama' || provider==='llama')) {
+    return Math.min(outputLimit ?? 1024,1024)
+  }
+  return outputLimit
 }
 
 async function generate(config, messages, onToken, signal, onRuntime) {
@@ -207,8 +234,9 @@ async function generate(config, messages, onToken, signal, onRuntime) {
   const formatted = formatMessages(messages, config.vision, ollama)
   if (config.provider==='remote') {
     modelName(config.model,false)
-    return remoteChat(config,formatted,onToken,signal)
+    return remoteChat(config,formatted,onToken,signal,onRuntime)
   }
+  const limit=localOutputLimit(config)
   const endpoint = config.provider === 'llama'
     ? await startLlama({ ...config, context }, signal).catch(error=>{
       signal?.throwIfAborted()
@@ -227,19 +255,26 @@ async function generate(config, messages, onToken, signal, onRuntime) {
   const json = { model:name,messages:formatted,stream:true,...structuredReply(config.provider,config.structuredReply) }
   if (ollama) json.options = { temperature, num_ctx: context, ...(config.device==='cpu'?{num_gpu:0}:{}) }
   else json.temperature = temperature
-  // A local patch is a few exact replacements. Bound malformed generations
-  // without shortening ordinary chat responses or full file rewrites.
-  if (config.structuredReply==='patch') {
-    if (ollama) json.options.num_predict=1024
-    else if (config.provider==='llama') json.max_tokens=1024
+  if (limit!==undefined) {
+    if (ollama) json.options.num_predict=limit
+    else json.max_tokens=limit
   }
   const url = base + (ollama ? '/chat' : '/chat/completions')
   let text = ''
   let done = false
   for await (const event of events(url, { headers, json, signal, timeout: modelTimeout(endpoint.size) })) {
+    if (config.benchmark && (ollama ? event.done : event.timings)) {
+      config.benchmark(ollama ? event.eval_count : event.timings.predicted_n,
+        ollama ? event.eval_duration / 1e9 : event.timings.predicted_ms / 1000)
+    }
     if (!ollama && event.endOfStream) { done = true; break }
     const choice = event.choices?.[0]
-    const token = ollama ? event.message?.content : choice?.delta?.content ?? choice?.message?.content
+    const message = ollama ? event.message : choice?.message
+    const delta = ollama ? undefined : choice?.delta
+    const reason = ollama ? (event.done ? event.done_reason : undefined) : choice?.finish_reason
+    checkReplyPart(message,reason,config.benchmark)
+    if (delta) checkReplyPart(delta)
+    const token = delta?.content ?? message?.content
     if (typeof token === 'string' && token) {
       text += token
       if (text.length > 4 * 1024 * 1024) throw Error('Ответ модели превысил 4 млн символов')

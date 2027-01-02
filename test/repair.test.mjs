@@ -7,7 +7,8 @@ import { paths } from '../src/paths.mjs'
 import { settings } from '../src/settings.mjs'
 import { plugins, restore } from '../src/plugins/development.mjs'
 import { collectProject } from '../src/project-context.mjs'
-import { repair } from '../src/repair.mjs'
+import { checkModelChange } from '../src/generated-file.mjs'
+import { repair, validEdit } from '../src/repair.mjs'
 
 const edit=plugins.find(p=>p.id==='code').tools.find(t=>t.name==='code.edit')
 const patch=(path='sum.mjs',before='a-b',after='a+b')=>JSON.stringify({tool:'code.edit',args:{path,before,after}})
@@ -55,6 +56,32 @@ async function failing(t,opts) {
   return f
 }
 
+test('repair can target a ranked symbol even with line hints, but only inside the named excerpt',async t=>{
+  const f=await fixture(t)
+  await f.add('billing.js','function priceOf() {\r\n  return 3\r\n}\r\n')
+  const snapshot=await collectProject(f.ctx,f.config,'Fix priceOf in billing.js')
+  assert.match(snapshot.text,/match at line 1/)
+  const proposal=JSON.parse(patch('billing.js','priceOf() {\n  return 3','priceOf() {\n  return 4'))
+  assert.ok(validEdit(proposal,snapshot,[]))
+  assert.ok(!validEdit(JSON.parse(patch('billing.js')),snapshot,[]))
+  assert.ok(!validEdit(proposal,{...snapshot,text:snapshot.text.split('return 3')[0]},[]))
+})
+
+test('repair accepts a multi-line model edit for CRLF code followed by a separate test excerpt',async t=>{
+  const f=await failing(t)
+  const source='export function sum(a,b) {\r\n  return a-b\r\n}\r\n'
+  await writeFile(path.join(f.ctx.root,'sum.mjs'),source)
+  const snapshot=await collectProject(f.ctx,f.config,'Fix function sum in sum.mjs. Run tests.')
+  assert.deepEqual(snapshot.files,['sum.mjs','sum.test.mjs'])
+  const shown=source.trimEnd().replaceAll('\r\n','\n')
+  const call=JSON.parse(patch('sum.mjs',shown,shown.replace('a-b','a+b')))
+  assert.ok(validEdit(call,snapshot,[]))
+  assert.ok(!validEdit(JSON.parse(patch('sum.mjs','wrong sum','right sum')),snapshot,[]))
+  f.ctx.checkModelChange=checkModelChange
+  await f.execute(call)
+  assert.equal(await readFile(path.join(f.ctx.root,'sum.mjs'),'utf8'),source.replace('a-b','a+b'))
+})
+
 test('repair preserves the task and visual evidence ahead of long attachment text',async t=>{
   const f=await fixture(t,{model:{model:'fixture',context:4096}})
   f.question='Fix the visual alignment. '+'x'.repeat(1150)+' END OF TASK'
@@ -82,15 +109,30 @@ test('failed test feeds the model, exact edit is reversible, reinspection and a 
   assert.deepEqual(f.calls,['code.inspect','code.test','code.edit','code.inspect','code.test'])
   assert.match(f.collects[0],/wrong sum/)
   assert.match(f.prompts[0],/wrong sum/)
-  assert.match(f.prompts.at(-1),/PASS node --test/)
+  assert.equal(f.prompts.length,1,'a second model request must not be needed to summarize successful tests')
   assert.deepEqual(f.history.filter(h=>h.tool==='code.test').map(h=>h.failed),[true,false])
   const change=f.history.find(h=>h.tool==='code.edit')
   assert.equal(change.path,'sum.mjs')
   assert.ok(change.revision)
-  assert.match(f.history.at(-1).text,/translated .*\n\n✎ sum\.mjs\n✓ node --test/)
+  assert.match(f.history.at(-1).text,/translated .*\n\n✎ sum\.mjs\n✓ node --test · 0\/1 → 1\/1/)
+  assert.deepEqual(f.history.at(-1).repair.checks,[{ok:true,label:'node --test',passed:1,total:1}])
   assert.deepEqual(f.history.at(-1).repair.paths,['sum.mjs'])
   await restore(f.ctx,change.revision)
   assert.match(await readFile(await f.ctx.input('sum.mjs'),'utf8'),/a-b/)
+})
+
+test('a truncated structured repair retains test evidence and never writes an incomplete proposal',async t=>{
+  const f=await failing(t,{model:{provider:'ollama',model:'fixture',context:4096}})
+  f.generate=async model=>{
+    assert.equal(model.structuredReply,'repair')
+    assert.equal(model.temperature,0)
+    assert.ok(model.outputLimit>0 && model.outputLimit<=2048)
+    throw Object.assign(Error('truncated'),{code:'MODEL_TRUNCATED'})
+  }
+  await repair(f)
+  assert.deepEqual(f.calls,['code.inspect','code.test'])
+  assert.match(f.history.at(-1).text,/✗ node --test · 0\/1/)
+  assert.match(f.history.at(-1).text,/Неполная правка отклонена/)
 })
 
 test('passing tests still allow an independent functional fix',async t=>{
@@ -192,11 +234,12 @@ test('a fabricated success cannot replace missing, failed or inconclusive checks
   }
 })
 
-test('success commentary cannot replace the exact checked command or edited path',async t=>{
+test('explicitly requested success commentary cannot replace the exact command, counts or edited path',async t=>{
   const f=await failing(t)
+  f.question+=' and explain the fix.'
   f.generate=async(_,messages)=>messages[0].content.includes('code.edit') ? patch() : 'Only the basic scenario was tested.'
   await repair(f)
-  assert.match(f.history.at(-1).text,/^✎ sum\.mjs\n✓ node --test\n\ntranslated Only the basic scenario was tested\./)
+  assert.match(f.history.at(-1).text,/^✎ sum\.mjs\n✓ node --test · 0\/1 → 1\/1\n\ntranslated Only the basic scenario was tested\./)
 })
 
 test('refused checks do not retry and cancellation after generation prevents editing',async t=>{
@@ -228,6 +271,10 @@ test('browser playtest feeds a keyboard error to the model and verifies the corr
     assert.deepEqual(f.calls,['code.inspect','code.playtest','code.edit','code.inspect','code.test','code.playtest'])
     assert.match(f.prompts[0],/FAIL .*браузере/)
     assert.match(f.collects[0],/jump failed/)
-    assert.match(f.prompts.at(-1),/PASS .*браузере/)
-    assert.match(f.prompts.at(-1),/После действий: Won/)
+    assert.equal(f.prompts.length,1)
+    const attempts=f.history.filter(entry=>entry.tool==='code.playtest')
+    assert.deepEqual(attempts.map(entry=>entry.failed),[true,false])
+    assert.match(attempts[1].text,/После действий: Won/)
+    assert.match(f.history.at(-1).text,/✓ .*браузере/)
+    assert.ok(f.history.at(-1).repair.checks.every(check=>check.ok))
   })

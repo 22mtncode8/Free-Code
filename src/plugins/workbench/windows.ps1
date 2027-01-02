@@ -10,6 +10,11 @@ function Read-DesktopRequest([string]$line) {
 function Invoke-DesktopAction($request) {
     switch ($request.action) {
         'check' { return '{"ok":true}' }
+        'desktopPath' { return @{ path = [Environment]::GetFolderPath('DesktopDirectory') } | ConvertTo-Json -Compress }
+        'moveFolder' {
+            # Directory.Move refuses an existing target, including an empty directory.
+            [IO.Directory]::Move($request.source, $request.target)
+        }
         'windows' {
             $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
             $titles = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object -First 100 -ExpandProperty MainWindowTitle)
@@ -32,6 +37,11 @@ function Invoke-DesktopAction($request) {
                 $bitmap.Dispose()
             }
         }
+        'screenshotWindow' {
+            $shot = [FreeCodeDesktop]::CaptureWindow($request.title)
+            $area = $shot.Area
+            return @{ png = [Convert]::ToBase64String($shot.Png); frame = $shot.Frame; x = $area.Left; y = $area.Top; width = $area.Width; height = $area.Height; title = $request.title } | ConvertTo-Json -Compress
+        }
         'focus' {
             $matchesByTitle = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and [string]::Equals($_.MainWindowTitle, $request.title, [StringComparison]::Ordinal) })
             if ($matchesByTitle.Count -ne 1) { throw 'Expected exactly one window with this title.' }
@@ -39,7 +49,7 @@ function Invoke-DesktopAction($request) {
         }
         { $_ -in 'move','click','drag','scroll' } {
             [FreeCodeDesktop]::Pointer($request.action, $request.title, $request.x, $request.y, $request.toX,
-                $request.toY, $request.button, $request.count, $request.steps)
+                $request.toY, $request.button, $request.count, $request.steps, $request.frame)
         }
         'type' { [FreeCodeDesktop]::Type($request.title, $request.text) }
         'key' { [FreeCodeDesktop]::Chord($request.title, [uint16[]]$request.key) }

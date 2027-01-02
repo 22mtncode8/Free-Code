@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns'
 import { BlockList, isIP } from 'node:net'
 import { check, string } from '../validate.mjs'
-import { events, query } from './http.mjs'
+import { checkReplyPart, events, query } from './http.mjs'
 
 const blocked=new BlockList()
 for (const subnet of ['0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16',
@@ -61,7 +61,12 @@ function failure(error,signal) {
     429:'Провайдер ограничил частоту запросов или исчерпана квота API'
   }[status] || (status>=300 && status<400 ? 'Перенаправление API запрещено' :
     error.name==='TimeoutError'?'Истекло время ожидания модели':'Проверьте адрес API и подключение')
-  return Error(reason+(status?' · HTTP '+status:''))
+  const safe=Error(reason+(status?' · HTTP '+status:''))
+  if(status) safe.apiStatus=status
+  if(error.name==='TimeoutError') safe.name='TimeoutError'
+  if(Number.isSafeInteger(error.retryAfterMs)) safe.retryAfterMs=error.retryAfterMs
+  if(error.sharedQuota) safe.sharedQuota=true
+  return safe
 }
 
 export async function fetchModels(profile,signal) {
@@ -84,19 +89,39 @@ export async function fetchModels(profile,signal) {
   } catch(error) { throw failure(error,signal) }
 }
 
-async function* remoteEvents(profile,json,signal) {
+async function* remoteEvents(profile,json,signal,timeout) {
   try {
-    yield* events(profile.base+'/chat/completions',{...requestOptions(profile,signal,300000),json})
+    yield* events(profile.base+'/chat/completions',{...requestOptions(profile,signal,timeout),json})
   } catch(error) { throw failure(error,signal) }
 }
 
 // Never echo a bearer token into chat history, even if a server reflects it
 // over several event frames. Hold back only a matching partial prefix.
-export async function streamRemote(profile,json,onToken,signal) {
+export async function streamRemote(profile,json,onToken,signal,{onModel,timeout=300000}={}) {
   const {key}=profile
   let text='',pending='',done=false
-  for await (const event of remoteEvents(profile,json,signal)) {
+  let actual,replyId
+  const mixed='Сервер прислал части разных ответов. Повторите запрос.'
+  for await (const event of remoteEvents(profile,json,signal,timeout)) {
     const choice=event.choices?.[0]
+    // A provider can first identify the router and only then resolve the
+    // model. Once text starts, never assemble a tool from distinct replies.
+    if(event.id!=null) {
+      check(typeof event.id==='string' && event.id.length<=512,mixed)
+      if(event.id && (text || pending) && replyId)check(event.id===replyId,mixed)
+      if(event.id)replyId=event.id
+    }
+    check((!event.choices || Array.isArray(event.choices) && event.choices.length<=1) &&
+      (choice?.index==null || choice.index===0),mixed)
+    if(event.model && actual && (text || pending))check(event.model===actual,mixed)
+    if(choice?.finish_reason==='error')throw failure({apiStatus:503},signal)
+    checkReplyPart(choice?.message,choice?.finish_reason)
+    if(choice?.delta) checkReplyPart(choice.delta)
+    if(typeof event.model==='string' && event.model!==actual && /^[\w./:@+-]{1,256}$/.test(event.model) &&
+      !event.model.includes(key)) {
+      actual=event.model
+      onModel?.(actual)
+    }
     const token=choice?.delta?.content ?? choice?.message?.content
     if(typeof token==='string' && token) {
       const safe=(pending+token).replaceAll(key,'[redacted]')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MessageQueue } from '../public/queue.mjs'
+import { MessageQueue, creationTarget } from '../public/queue.mjs'
 import { queueStrings } from '../public/queue-strings.mjs'
 import { setLanguage,t } from '../public/i18n.mjs'
 import { languages } from '../public/languages.mjs'
@@ -11,6 +11,16 @@ const storage=()=>({
   setItem(_,s){this.value=s},
   removeItem(){delete this.value}
 })
+test('a short website brief keeps the choice of form across queue reloads only for HTML targets',()=>{
+  const store=storage(),q=new MessageQueue(store,chats)
+  q.add(chats[0],{text:'Летняя выставка',files:[],create:'show.html',website:true})
+  const restored=new MessageQueue(store,chats)
+  assert.deepEqual(creationTarget(restored.items[0]),{path:'show.html',website:true})
+  assert.deepEqual(creationTarget({create:'code.py',website:true}),{path:'code.py'})
+  assert.deepEqual(creationTarget({create:'demo.html',website:'yes'}),{path:'demo.html'})
+  assert.equal(creationTarget({website:true}),undefined)
+})
+
 test('queued drafts keep a copy of the composer and cannot inject raw actions',()=>{
   const store=storage(),q=new MessageQueue(store,chats)
   const files=['docs/example.txt']

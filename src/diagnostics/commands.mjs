@@ -10,9 +10,10 @@ const windows=process.platform==='win32'
 const clean=s=>String(s).replace(/\u001b\[[\d;]*m/g,'').replace(/\r/g,'').trim()
 const excerpt=s=>s.length>1500 ? s.slice(0,630)+'\n…\n'+s.slice(-860) : s
 
-async function npmCli(root) {
+export async function npmCli(root) {
   // A bundled Node runtime may not ship npm. Never search the project for npm.cmd.
   const dirs=[path.dirname(process.execPath),...(process.env.PATH||'').split(path.delimiter)]
+  if (windows && process.env.ProgramFiles) dirs.push(path.join(process.env.ProgramFiles,'nodejs'))
   for (const dir of new Set(dirs)) {
     if (!path.isAbsolute(dir) || contains(root,dir)) continue
     for (const name of ['node_modules/npm/bin/npm-cli.js',...(!windows?['npm']:[])]) {
@@ -23,25 +24,31 @@ async function npmCli(root) {
   throw Error('Для npm-скриптов нужен Node.js с npm в PATH. Встроенный Node.js поддерживает node --test.')
 }
 
-function stop(child) {
+export function stop(child) {
   if (!child.pid || child.exitCode!==null || child.signalCode) return
   if (windows) {
     const taskkill=path.join(process.env.SystemRoot,'System32','taskkill.exe')
-    execFile(taskkill,['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:5000},()=>{
+    return new Promise(resolve=>execFile(taskkill,['/PID',String(child.pid),'/T','/F'],{windowsHide:true,timeout:5000},()=>{
       if (child.exitCode===null && !child.signalCode) child.kill()
-    })
+      resolve()
+    }))
   } else {
     try { process.kill(-child.pid,'SIGKILL') } catch { child.kill('SIGKILL') }
   }
 }
 
-async function execute(command,args,ctx,timeout,python=false) {
-  ctx.signal.throwIfAborted()
+export function processEnvironment() {
   const env={CI:'true',NO_COLOR:'1',npm_config_audit:'false',npm_config_fund:'false',npm_config_update_notifier:'false'}
   for (const [k,v] of Object.entries(process.env)) {
     if (/^(pathext|systemroot|windir|comspec|temp|tmp|tmpdir|home|userprofile|appdata|localappdata|lang|programfiles(\(x86\))?|programdata|systemdrive|username|user)$/i.test(k)) env[k]=v
   }
   env.PATH=[path.dirname(process.execPath),process.env.PATH].join(path.delimiter)
+  return env
+}
+
+async function execute(command,args,ctx,timeout,python=false) {
+  ctx.signal.throwIfAborted()
+  const env=processEnvironment()
   if (python) {
     env.PYTHONUTF8='1'
     env.PYTHONPATH=ctx.root
@@ -115,6 +122,10 @@ function counts(output,plan) {
 }
 
 export function scriptResult(plan,{exitCode,output,timeout,firstFailure}) {
+  if (plan.kind==='build') {
+    const status=timeout ? 'Превышено время ожидания (90 с)' : 'Код выхода '+(exitCode??'не получен')
+    return {ok:!timeout && exitCode===0,exitCode,summary:plan.label+'. '+status+'\n'+excerpt(output)}
+  }
   const values=counts(output,plan)
   const noTests=values ? values.total===0 :
     /^(?:#|ℹ)?[ \t]*(?:(?:pass|tests)\s+0\b|no tests (?:found|collected|ran)|0 passing\b)/im.test(output)
@@ -142,7 +153,7 @@ export async function runScript(plan,ctx) {
   const command=python ? await pythonExecutable(ctx.root) : process.execPath
   if (!command) return {ok:null,summary:'Не найден Python в PATH. Проверка не запускалась.'}
   const args=python ? plan.args : plan.runner==='node' ? ['--test','--test-reporter=tap'] :
-    [await npmCli(ctx.root),...(plan.kind==='playtest'?['run','playtest']:['test'])]
+    [await npmCli(ctx.root),...(plan.kind==='test'?['test']:['run',plan.kind])]
   return scriptResult(plan,await execute(command,args,ctx,90000,python))
 }
 

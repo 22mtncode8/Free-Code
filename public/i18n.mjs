@@ -8,12 +8,17 @@ import { pluginStrings } from './plugin-strings.mjs'
 import { preferenceStrings } from './preference-strings.mjs'
 import { setupStrings } from './setup-strings.mjs'
 import { modelStrings } from './model-strings.mjs'
+import { modelDiagnostic, modelFeatureStrings } from './model-feature-strings.mjs'
 import { videoStrings } from './video-strings.mjs'
 import { apiStrings } from './api-strings.mjs'
 import { hubStrings } from './hub-strings.mjs'
+import { updateStrings } from './update-strings.mjs'
+import { studioStrings } from './studio-strings.mjs'
+import { visitorStrings } from './visitor-strings.mjs'
 
 const locales = languages.filter(([code])=>code!=='auto' && code!=='custom')
-export const interfaceStrings = [...forgeStrings,...queueStrings,...pluginStrings,...projectStrings,...preferenceStrings,...setupStrings,...modelStrings,...videoStrings,...apiStrings,...hubStrings,...strings]
+export const interfaceStrings = [...forgeStrings,...queueStrings,...pluginStrings,...projectStrings,...preferenceStrings,...setupStrings,...modelStrings,...videoStrings,...apiStrings,...hubStrings,...visitorStrings,...studioStrings,...updateStrings,...strings]
+interfaceStrings.unshift(...modelFeatureStrings(locales))
 const dictionary = new Map(interfaceStrings.map(row=>[row[0], row]))
 let index = 0
 
@@ -34,6 +39,11 @@ export function locale() { return locales[index][0] }
 export function t(source) {
   if (!index || !source) return source
   const row = dictionary.get(source)
+  if (!row && typeof source==='string') {
+    const drawing=/^(Рисую иллюстрацию для сайта) · фигур (\d+)$/.exec(source)
+    if (drawing) return t(drawing[1])+' · '+t('фигур {n}').replace('{n}',drawing[2])
+    return modelDiagnostic(source,t) || source
+  }
   return row?.[index] || row?.[1] || source
 }
 export function catalogText(id,fallback) {

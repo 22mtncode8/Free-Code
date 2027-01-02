@@ -10,6 +10,7 @@ import { modelSettings } from '../src/settings.mjs'
 import { languages } from '../public/languages.mjs'
 import { directMLModel } from '../src/models/directml.mjs'
 import { dualCandidate, estimateModels } from '../public/model-sizes.mjs'
+import { recommend, recommendedTier } from '../src/setup/model-set.mjs'
 
 const {chromium}=createRequire(import.meta.url)('playwright')
 const home=await mkdtemp(path.join(tmpdir(),'fc-models-ui-'))
@@ -25,6 +26,14 @@ try {
   const {api}=app
   const get=api.call.bind(api),run=api.stream.bind(api)
   const recommended=await get({op:'recommendations'})
+  // This script uses fake downloads. Keep its virtual machine independent of
+  // disk space or load on the test host, including on an underpowered laptop.
+  Object.assign(recommended.hardware,{freeDiskBytes:80*1024**3,ramBytes:48*1024**3,freeRamBytes:30*1024**3})
+  for (const m of recommended.models.filter(m=>['q35-9','coder-7'].includes(m.id))) {
+    m.download=m.visionDownload=0
+  }
+  recommended.presets=recommend(recommended)
+  recommended.recommended=recommendedTier(recommended,recommended.presets)
   api.call=async(input,...args)=>{
     if (input.op==='models') return input.config.provider==='directml' ?
       [{name:directMLModel.name,device:'gpu'}]:[{name:'analysis-v2',size:900000000}]
@@ -37,6 +46,15 @@ try {
     return result
   }
   api.stream=async(input,send,signal)=>{
+    if (input.op==='checkModelKit') {
+      assert.equal(input.confirm,true)
+      assert.equal(input.selection.analysis,'q35-9')
+      send({type:'kitCheck',id:'verify',started:true,model:'Qwen3.5 9B'})
+      const checks=['ru','code','fix','tool','vision'].map(id=>({id,model:'Qwen3.5 9B',passed:true,device:'cpu',ms:100}))
+      const result=recommended.trials.quick={checks,passed:true,ms:500}
+      send({type:'kitResult',result})
+      return
+    }
     if (input.op!=='modelSet') return run(input,send,signal)
     attempts++
     send({type:'setup',component:'Qwen3.5',phase:'download',bytes:532517120,loaded:159755136,percent:30})
@@ -48,23 +66,30 @@ try {
       })
       signal.throwIfAborted()
     }
-    const model=modelSettings({model:'Qwen3.5 0.8B',vision:true})
-    const code=modelSettings({model:'Code 1.5B'})
+    const model=modelSettings({model:'Qwen3.5 9B',vision:true})
+    const code=modelSettings({model:'Qwen2.5 Coder 7B'})
     api.store.installModels({model,routing:{code}},null)
     recommended.configured=input.selection
     send({type:'modelSet',statuses:{analysis:{model:model.model,device:'cpu',fallback:'vulkan-version'},code:{model:code.model,device:'gpu',gpuCount:2,acceleration:'opencl',gpuName:'2 × AMD FirePro D700'}}})
   }
   browser=await chromium.launch({channel:'chrome',headless:true})
   const page=await browser.newPage({locale:'ru-RU',viewport:{width:1366,height:840},reducedMotion:'reduce'})
+  await page.route('**/hf-search',route=>route.fulfill({json:{models:[]}}))
   const errors=[]
   page.on('pageerror',err=>errors.push(err.message))
   page.setDefaultTimeout(12000)
   const click=name=>page.click('[data-action="'+name+'"]')
   const wait=selector=>page.waitForSelector(selector)
+  async function recommendations() {
+    await page.click('#dialog .model-nav [data-action=recommend]')
+    await wait('#model-set')
+  }
   const close=async()=>{await page.keyboard.press('Escape');await page.waitForSelector('#dialog',{state:'hidden'})}
   const shot=async name=>{if (shots) await page.screenshot({path:path.join(shots,name+'.png')})}
   await page.goto(app.url)
+  await page.click('#dialog [data-action=welcome-local]')
   await wait('#model-set')
+  assert.equal(await page.isVisible('#dialog [data-action=library]'),true)
   const rates=await page.evaluate(async()=>{
     const meter=(await import('/installer.mjs')).transferMeter()
     const event={phase:'download',component:'file A',bytes:1500000000,loaded:300000000}
@@ -85,8 +110,17 @@ try {
     assert.equal(await page.locator('.model-tiers [data-id="'+id+'"] .tier-issue').count(),estimate.space && estimate.memory?0:1)
   }
   await page.click('[data-action=model-tier][data-id=quick]')
-  assert.equal(await page.inputValue('[name=analysis]'),'q35-08')
+  assert.equal(await page.inputValue('[name=analysis]'),'q35-9')
+  assert.equal(await page.inputValue('[name=code]'),'coder-7')
+  assert.match(await page.innerText('.model-tiers [data-id=balanced]'),/Кандидат/)
+  assert.match(await page.innerText('.model-tiers [data-id=max]'),/Кандидат/)
+  await page.click('#model-trial button')
+  await wait('#model-trial details[open]')
+  assert.match(await page.innerText('#model-trial details'),/Тест пройден · 5 \/ 5/)
+  assert.equal(attempts,0)
   await page.click('.tune-kit summary')
+  assert.equal(await page.isDisabled('[name=image]'),false)
+  await page.selectOption('[name=analysis]','q35-08')
   assert.equal(await page.isDisabled('[name=image]'),true)
   await page.selectOption('[name=device]','cpu')
   assert.equal(await page.locator('.model-tiers [aria-pressed=true]').count(),0)
@@ -111,7 +145,7 @@ try {
   await wait('.chat-row.active')
   assert.equal(await page.isVisible('#dialog'),false)
   await page.click('#model')
-  await wait('#model-set')
+  await recommendations()
   await page.click('[data-action=model-tier][data-id=quick]')
   await page.click('#model-set button[type=submit]')
   await wait('.model-progress')
@@ -129,7 +163,7 @@ try {
   await page.waitForSelector('.model-progress',{state:'detached'})
   assert.equal(api.store.config().model.model,'')
   await page.click('#model')
-  await wait('#model-set')
+  await recommendations()
   await page.click('[data-action=model-tier][data-id=quick]')
   await page.click('#model-set button[type=submit]')
   await wait('.installed-model')
@@ -139,7 +173,7 @@ try {
   await close()
   assert.match(await page.locator('#model').innerText(),/Qwen3.5/)
   await page.click('#model')
-  await wait('#model-set')
+  await recommendations()
   await page.click('[data-action=model-tier][data-id=quick]')
   assert.equal(await page.innerText('#model-status'),'Текущий комплект')
   assert.equal(await page.innerText('.model-tiers [data-id=quick] small'),'Подключено')
@@ -238,7 +272,7 @@ try {
     await page.click('#settings-form [type=submit]')
     await page.waitForSelector('#dialog',{state:'hidden'})
     await page.click('#model')
-    await wait('#model-set')
+    await recommendations()
     if (id!=='ru') assert.doesNotMatch(await page.innerText('#dialog h2'),/Модели для этого ПК/)
     for (const width of [1280,640,390,320]) {
       await page.setViewportSize({width,height:width>800?840:720})

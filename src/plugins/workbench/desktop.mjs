@@ -1,7 +1,9 @@
 import { writeFile } from 'node:fs/promises'
+import { capturedScreen } from '../../screen-capture.mjs'
 import { desktopGuard } from '../../desktop-guard.mjs'
 import { choice, string } from '../../validate.mjs'
 import { executable, launch } from './common.mjs'
+import { folderTools } from './folders.mjs'
 
 async function desktopCommand(request, { signal, desktopGuard: guard }) {
   signal?.throwIfAborted()
@@ -37,29 +39,35 @@ export function targetTitle(value) {
   return name
 }
 
-function point({ title, x, y }) {
-  return { title: targetTitle(title), x: integer(x, 65535), y: integer(y, 65535) }
+function point({ title, x, y, space },{ observedFrame }) {
+  if(space!==undefined && space!=='desktop')throw Error('Для координат снимка требуется подтверждённое наблюдение окна.')
+  return { title: targetTitle(title), x: integer(x, 65535), y: integer(y, 65535), ...(observedFrame?{frame:observedFrame}:{}) }
 }
 
 export const desktop = {
   id: 'desktop', name: 'Рабочий стол', icon: 'monitor', category: 'Компьютер',
-  description: 'Окна Windows, мышь, клавиатура, снимки экрана и запуск программ.',
-  instructions: 'Проверь desktop.windows и при необходимости desktop.screenshot. Для нескольких мониторов прибавь x,y виртуального экрана к координатам на снимке. Для мыши и ввода передай точный title активного окна. После подтверждения пользователь должен вернуть фокус этому окну. Не управляй окном Free Code. Esc зарезервирована за пользователем для остановки задачи.',
+  description: 'Окна Windows, открытие и перенос папок, мышь, клавиатура, снимки экрана и запуск программ.',
+  instructions: 'Сначала проверь desktop.windows. Для задачи в конкретном окне сам вызови desktop.focus с его точным title, затем desktop.screenshot с тем же title и новым output: это снимок только нужного окна. Обычные координаты абсолютные. Если в задаче указан space=image, используй пиксели снимка без прибавления смещения. Если нужен весь рабочий стол, screenshot без title; тогда прибавь x,y виртуального экрана. Перед вводом проверь активное окно. Если подтверждение сменило фокус, сам восстанови его через desktop.focus при разрешении launch. Не управляй окном Free Code. Esc зарезервирована за пользователем для остановки задачи.',
   tools: [
+    ...folderTools,
     {
       name: 'desktop.windows', description: 'Заголовки окон, активное окно и размер рабочего стола.',
       args: {}, permissions: ['screen'], run: (_, ctx) => desktopCommand({ action: 'windows' }, ctx),
     },
     {
-      name: 'desktop.screenshot', description: 'Сохранить PNG всех мониторов в проект.',
-      args: { output: 'Путь к новому PNG' }, permissions: ['screen', 'write'],
-      async run({ output }, ctx) {
+      name: 'desktop.screenshot', description: 'Сохранить PNG окна или всех мониторов. Для задачи в конкретном окне сначала desktop.focus, затем передай title. Координаты мыши = координаты внутри снимка + screenRegion.x,y.',
+      args: { output: 'Путь к новому PNG', title: 'Необязательно: точный заголовок активного окна. Для работы с одним окном сначала desktop.focus, затем снимок с title; без title все мониторы.' }, permissions: ['screen', 'write'],
+      async run({ output, title }, ctx) {
         if (!/\.png$/i.test(string(output, 'output'))) throw new Error('Укажите файл .png')
         const file = await ctx.output(output)
-        const png = await desktopCommand({ action: 'screenshot' }, ctx)
+        const capture = await desktopCommand(title===undefined?{ action: 'screenshot' }:{action:'screenshotWindow',title:targetTitle(title)}, ctx)
+        const png = title===undefined?capture:Buffer.from(capture.png||'', 'base64')
         if (png.toString('hex', 0, 8) !== '89504e470d0a1a0a') throw new Error('Снимок не получен')
+        if(title!==undefined && (typeof capture.frame!=='string' || !capture.frame.trim() || capture.frame.length>512 ||
+          !['x','y','width','height'].every(k=>Number.isSafeInteger(capture[k])) ||
+          capture.width<1 || capture.height<1 || png.length<24 || png.readUInt32BE(16)!==capture.width || png.readUInt32BE(20)!==capture.height || capture.title!==title)) throw Error('Неверные границы снимка окна')
         await writeFile(file, png, { flag: 'wx', signal: ctx.signal })
-        return { imagePath: output }
+        return capturedScreen({ imagePath: output,...(title===undefined?{}:{screenRegion:{x:capture.x,y:capture.y,width:capture.width,height:capture.height,title:capture.title}}) },png,capture?.frame)
       },
     },
     {
@@ -69,13 +77,13 @@ export const desktop = {
     },
     {
       name: 'desktop.move', description: 'Переместить системный курсор.', args: position, permissions: ['mouse'],
-      run: (args, ctx) => desktopCommand({ action: 'move', ...point(args) }, ctx),
+      run: (args, ctx) => desktopCommand({ action: 'move', ...point(args,ctx) }, ctx),
     },
     {
       name: 'desktop.click', description: 'Нажать кнопку мыши в указанной точке.',
       args: { ...position, button: 'left или right, по умолчанию left', count: '1 или 2, по умолчанию 1' }, permissions: ['mouse'],
       run: ({ button = 'left', count = 1, ...args }, ctx) => desktopCommand({
-        action: 'click', ...point(args), button: choice(button, ['left', 'right'], 'button'),
+        action: 'click', ...point(args,ctx), button: choice(button, ['left', 'right'], 'button'),
         count: choice(count, [1, 2], 'count'),
       }, ctx),
     },
@@ -83,13 +91,13 @@ export const desktop = {
       name: 'desktop.drag', description: 'Перетащить объект левой кнопкой мыши по прямой.',
       args: { ...position, toX: 'Конечная X', toY: 'Конечная Y' }, permissions: ['mouse'],
       run: ({ toX, toY, ...args }, ctx) => desktopCommand({
-        action: 'drag', ...point(args), toX: integer(toX, 65535), toY: integer(toY, 65535),
+        action: 'drag', ...point(args,ctx), toX: integer(toX, 65535), toY: integer(toY, 65535),
       }, ctx),
     },
     {
       name: 'desktop.scroll', description: 'Прокрутить колесо в указанной точке активного окна.',
       args: { ...position, steps: 'Целое от −20 до 20, положительное вверх' }, permissions: ['mouse'],
-      run: ({ steps, ...args }, ctx) => desktopCommand({ action: 'scroll', ...point(args), steps: integer(steps, 20) }, ctx),
+      run: ({ steps, ...args }, ctx) => desktopCommand({ action: 'scroll', ...point(args,ctx), steps: integer(steps, 20) }, ctx),
     },
     {
       name: 'desktop.type', description: 'Ввести одну строку в активное окно, без буфера обмена.',

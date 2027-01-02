@@ -1,24 +1,12 @@
 import { inspectSnippet, runSnippet } from './diagnostics/snippet.mjs'
 import { check } from './validate.mjs'
+import { applyPatch } from './text-patch.mjs'
 
 const noProgress='Нет прогресса в исправлении ошибок'
 const changed='Набор проверок изменился или недоступен'
 const repair='Исправляю ошибки по результатам тестов'
 const tooLong='Запрос не помещается в контекст модели. Сократите его или выберите другую модель.'
 const quiet=()=>{}
-
-function applyPatch(source,reply) {
-  let edits
-  try { edits=JSON.parse(reply).edits } catch { return }
-  if(!Array.isArray(edits) || edits.length<1 || edits.length>8) return
-  let next=source
-  for (const edit of edits) {
-    if(typeof edit?.before!=='string' || !edit.before.trim() || typeof edit.after!=='string' ||
-      !next.includes(edit.before) || next.indexOf(edit.before)!==next.lastIndexOf(edit.before)) return
-    next=next.replace(edit.before,()=>edit.after)
-  }
-  return next
-}
 
 // This path is for an answer in chat. The reference cases belong to the
 // project, while the implementation stays out of the user's working tree.

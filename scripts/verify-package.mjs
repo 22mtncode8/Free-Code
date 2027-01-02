@@ -1,7 +1,9 @@
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { inspectPackage, verifyArchives } from './update-archives.mjs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
@@ -12,6 +14,7 @@ const app=path.join(verify,'Free Code')
 const options={windowsHide:true,encoding:'utf8',timeout:120000}
 const run=async()=>{
   const {startServer}=await import('./src/server.mjs')
+  const {catalog}=await import('./src/catalog.mjs')
   const {verifyDual}=await import('./src/setup/dual-gpu.mjs')
   await verifyDual()
   const {resolve}=await import('node:path')
@@ -42,18 +45,42 @@ const run=async()=>{
     assert.equal(state.config.taskMode,'normal')
     assert.equal(state.config.effort,'medium')
     assert.equal(state.config.projectContext,true)
-    assert.equal(state.catalog.length,13)
+    assert.deepEqual(state.catalog.map(p=>p.id),catalog.map(p=>p.id))
+    for (const id of ['telegram','navigator','quality','layout','lucide','reactbits','awesome','motion','shadcn','radix']) assert.ok(state.catalog.some(item=>item.id===id))
+    assert.equal(state.config.quickSites,false)
+    const version=JSON.parse(await (await import('node:fs/promises')).readFile('package.json','utf8')).version
+    assert.equal(state.updates.currentVersion,version)
+    assert.ok(state.updates.history.some(entry=>entry.version===version))
+    assert.deepEqual(state.updates.whatsNew,[])
+    assert.equal(state.updates.available,null)
     assert.equal(state.welcome,true)
+    assert.equal(state.remote.cloud,null)
+    assert.deepEqual(state.remote.profiles,[])
     assert.equal(state.config.routing.enabled,true)
     const selection=await api('recommendations')
     assert.ok(selection.hardware.ramBytes>0)
     assert.ok(selection.models.some(entry=>entry.projector))
     assert.ok(selection.models.some(entry=>entry.id==='phi-dml'))
     assert.ok(selection.diffusionSizes.photo.gpu>0)
+    const disk=await api('labPlan',{kind:'disk',diskKey:'qwen3-30'})
+    assert.equal(disk.sourceBytes,61079708647)
+    assert.equal(disk.files.filter(f=>f.file.endsWith('.safetensors')).length,16)
+    const media=await api('mediaCatalog')
+    assert.ok(media.options.some(o=>o.role==='generateImage'))
+    assert.ok(media.options.some(o=>o.role==='generateVideo'))
+    assert.ok(media.options.some(o=>o.role==='tts'))
+    assert.equal(media.entries.length,0)
+    const library=await api('library')
+    assert.deepEqual(library.registered,[])
     await api('dismissWelcome')
     assert.equal((await api('state')).welcome,false)
     for(const url of ['/','/app.mjs','/style.css','/mark.svg','/mark-black.svg','/app.ico','/languages.mjs','/i18n.mjs',
       '/plugin-strings.mjs','/preference-strings.mjs','/project-strings.mjs','/catalog-languages.mjs','/installer.mjs','/setup-strings.mjs',
+      '/model-search.mjs','/model-nav.mjs','/benchmark.mjs','/project-check.mjs','/quality-ui.mjs',
+      '/updates.mjs','/update-strings.mjs','/updates.css','/visitor.mjs','/visitor.css','/studio.mjs','/studio.css',
+      '/cloud-mode.mjs','/cloud-catalog.mjs','/agent-output.mjs','/continuous-ui.mjs',
+      '/model-lab.mjs','/model-folders.mjs','/disk-targets.mjs','/model-import.mjs','/model-media.mjs','/compare.mjs',
+      '/design-sources-index.mjs','/design-sources-lib.mjs','/design-sources-licenses.mjs','/design-sources.mjs',
       '/models.css','/model-sizes.mjs','/model-setup.mjs','/model-strings.mjs',
       '/idea-code.png','/idea-site.png','/idea-image.png','/idea-video.png']){
       const response=await fetch(instance.origin+url)
@@ -82,7 +109,11 @@ const run=async()=>{
   }finally{webui.close();await instance.close()}
 }
 
-try {
+if (process.argv.includes('--archives') || process.argv.includes('--baseline-archives')) {
+  const folder=process.argv.includes('--baseline-archives')?path.join(root,'.local','free-code-080-baseline'):dist
+  try { await verifyArchives(folder,root,verify) }
+  finally { await rm(verify,{recursive:true,force:true,maxRetries:3}) }
+} else try {
   execFileSync(path.join(process.env.SystemRoot,'System32','tar.exe'),['-xf',path.join(dist,'Free-Code-win-x64.zip'),'-C',verify],options)
   const fixture = path.join(verify,'Installed','Free Code')
   const setup = path.join(dist,'Free-Code-Setup-x64.exe')
@@ -111,10 +142,30 @@ try {
   }
   // Existing versions update in place. Unknown user files must survive.
   execFileSync(setup,args,opts)
+  // The update handoff waits for this installation's process without killing it.
+  // A foreign live process must be rejected before touching the installation.
+  assert.throws(()=>execFileSync(setup,['--verify-update',verify,String(process.pid)],{...opts,stdio:'ignore'}),e=>e.status===1)
+  for (const pid of ['0','-1','not-a-pid']) {
+    assert.throws(()=>execFileSync(setup,['--verify-update',verify,pid],{...opts,stdio:'ignore'}),e=>e.status===2)
+  }
+  const shortcut=path.join(verify,'Desktop','Free Code (Windows).lnk')
+  const shortcutBefore=await readFile(shortcut)
+  const running=spawn(path.join(fixture,'node.exe'),['-e','setTimeout(()=>{},1800)'],{...opts,stdio:'ignore'})
+  const exited=once(running,'exit')
+  await once(running,'spawn')
+  const updateArgs=['--verify-update',verify,String(running.pid)]
+  execFileSync(setup,updateArgs,opts)
+  assert.equal((await exited)[0],0)
+  assert.deepEqual(await readFile(shortcut),shortcutBefore,'Update preserves the existing desktop shortcut')
+  await rm(shortcut)
+  execFileSync(setup,updateArgs,opts)
+  await assert.rejects(readFile(shortcut),{code:'ENOENT'})
+  assert.equal(await readFile(path.join(profile,'chat.txt'),'utf8'),'keep')
   const remove=path.join(verify,'Remove.exe')
   await copyFile(path.join(fixture,'Uninstall.exe'),remove)
   const note=path.join(fixture,'user-project.txt')
   await writeFile(note,'keep')
+  assert.throws(()=>execFileSync(setup,updateArgs,{...opts,stdio:'ignore'}),e=>e.status===1)
   for(const exe of [setup,remove]) assert.throws(()=>execFileSync(exe,args,{...opts,stdio:'ignore'}),e=>e.status===1)
   assert.equal(await readFile(note,'utf8'),'keep')
   await rm(note)
@@ -124,16 +175,8 @@ try {
   assert.deepEqual(await readdir(path.join(verify,'Desktop')),['Free Code.lnk'])
   assert.equal(await readFile(existing,'utf8'),'belongs to another copy')
   assert.equal(await readFile(path.join(profile,'chat.txt'),'utf8'),'keep')
-  console.log('Offline Setup verified · install, update, two shortcuts, unknown-file guard, uninstall and profile retention OK')
-  const list=await readdir(app,{recursive:true})
-  const privateData=/(?:^|[\\/])(?:\.git|\.local|\.omx|node_modules|window|history|projects|\.env|.*\.(?:gguf|sqlite|db|part|log|bak))($|[\\/])/i
-  for(const entry of list){
-    assert.ok(!privateData.test(entry),entry)
-    if(/\.(md|mjs|txt|css|json|html|ps1|cmd)$/i.test(entry)){
-      const text=await readFile(path.join(app,entry),'utf8')
-      assert.ok(!text.includes(process.env.USERPROFILE) && !text.includes(root),entry+' contains private paths')
-    }
-  }
+  console.log('Offline Setup verified · install, PID handoff, shortcut retention, unknown-file guard, uninstall and profile retention OK')
+  await inspectPackage(app,root)
   const launcher=await readFile(path.join(app,'Free Code.exe'))
   assert.equal(launcher.toString('ascii',0,2),'MZ')
   assert.equal(launcher.readUInt32LE(launcher.readUInt32LE(0x3c)),0x4550)

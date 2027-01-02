@@ -5,7 +5,7 @@ import { chmod, mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from '
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { paths } from '../src/paths.mjs'
-import { fingerprint, plugins, restore, revisions } from '../src/plugins/development.mjs'
+import { fingerprint, plugins, restore, restoreTask, revisions } from '../src/plugins/development.mjs'
 
 const tools = Object.fromEntries(plugins.flatMap(p => p.tools).map(t => [t.name, t.run]))
 const edit = { path: 'a.txt', before: 'old', after: '$& new' }
@@ -20,6 +20,19 @@ async function setup(t) {
 }
 
 const read = (ctx, name = 'a.txt') => readFile(path.join(ctx.root, name), 'utf8')
+
+test('undo follows edits to a created file back to creation and retains a recoverable copy', async t=>{
+  const ctx=await setup(t)
+  const create=await tools['files.create']({path:'b.txt',content:'old'},ctx)
+  const editB=await tools['code.edit']({...edit,path:'b.txt'},ctx)
+  const ids=[editB.revision,create.revision]
+  assert.deepEqual(await restoreTask(ctx,ids),['b.txt'])
+  await assert.rejects(read(ctx,'b.txt'),{code:'ENOENT'})
+  await assert.rejects(restoreTask(ctx,ids),/Нет правок/)
+  const copy=(await revisions(ctx)).find(entry=>entry.deleted)
+  await restore(ctx,copy.id)
+  assert.equal(await read(ctx,'b.txt'),'old')
+})
 
 test('exact edit preserves BOM, CRLF and literal replacement, undo rejects later edits', async t => {
   const ctx = await setup(t)

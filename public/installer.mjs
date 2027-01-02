@@ -1,8 +1,9 @@
-import { $, panel, stream, esc, button, icon, notify, fmtSize } from './ui.mjs'
+import { $, panel, close, api, stream, esc, button, icon, notify, fmtSize } from './ui.mjs'
 import { t, locale, catalogText } from './i18n.mjs'
 
 const phases={checking:'Проверяю',download:'Скачиваю',verify:'Проверка',extract:'Распаковываю',test:'Проверяю запуск'}
 const externalSites=new Set(['https://unity.com/download','https://create.roblox.com/docs/studio/setup','https://www.google.com/chrome/'])
+const sharedRuntime={animation:'video',video:'animation',layout:'web',web:'layout'}
 
 export const setupLabel=event=>t(phases[event.phase] || 'Подготовка…')+' · '+event.component
 
@@ -46,7 +47,7 @@ export function requirement(s,id) {
     image && (saved?.backend==='native' && (paths.sdEngine==='webui' || (!saved.engine && paths.imageDevice==='auto') ||
       (saved.quality||'fast')!==paths.imageQuality ||
       (saved.requestedDevice||'auto')!==paths.imageDevice) || paths.sdEngine==='native' && saved?.backend!=='native')
-  const shared=id==='animation' ? s.components?.video : id==='video' ? s.components?.animation : null
+  const shared=s.components?.[sharedRuntime[id]]
   const component=changed ? null : saved || shared
   if ((s.installed.includes(id) || shared) && component) {
     if (component.launcher && s.config?.permissions?.launch!=='deny') {
@@ -71,7 +72,7 @@ export function recovery(s,tool) {
   if (!s.installed.includes(id)) return ''
   if (tool==='unity.open' || tool==='roblox.open') {
     if (s.components?.[id]?.external) return requirement(s,id)
-  } else if (!/^(image\.generate|animation\.render|speech\.say|video\.\w+|review\.git|web\.open)$/.test(tool)) return ''
+  } else if (!/^(image\.generate|animation\.render|speech\.say|video\.\w+|review\.git|web\.open|layout\.check)$/.test(tool)) return ''
   return button('install','refresh','Проверить и восстановить',id)
 }
 
@@ -135,6 +136,12 @@ export function installer(app) {
       },ctrl.signal)
       if (!completed) throw Error(t('Установка не завершена'))
       app.renderShell()
+      if (id==='telegram') {
+        close()
+        const chat=await api('telegramGuide',{project:app.project().id})
+        await app.refresh()
+        await app.select(chat.id??chat)
+      }
       return true
     } catch (error) {
       // An interrupted stream can race the final commit, so reconcile with the server.

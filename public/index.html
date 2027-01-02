@@ -7,6 +7,7 @@
   <title>Free Code</title>
   <link rel="icon" type="image/x-icon" sizes="16x16 20x20 24x24 28x28 30x30 32x32 36x36 40x40 44x44 48x48 56x56 60x60 64x64 72x72 80x80 96x96 128x128 256x256" href="/app.ico">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/cloud-mode.css">
   <link rel="stylesheet" href="/forge.css">
   <link rel="stylesheet" href="/site-result.css">
   <script type="module" src="/app.mjs"></script>
@@ -31,6 +32,7 @@
       </section>
       <footer>
         <button data-action="support" data-icon="heart">Поддержать проект</button>
+        <button id="app-update" data-action="updates">Обновления</button>
         <button data-action="settings" data-icon="settings">Настройки</button>
       </footer>
     </aside>
@@ -53,6 +55,7 @@
             <h1>Что создадим?</h1>
           </div>
           <div class="composer-wrap">
+            <section id="python-windows" aria-label="Python" aria-live="polite" hidden></section>
             <section id="message-queue" aria-label="Очередь сообщений" aria-live="polite" hidden></section>
             <form id="composer">
               <div id="attachments"></div>

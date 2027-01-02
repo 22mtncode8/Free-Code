@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm, copyFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { packageTools } from '../src/setup/download.mjs'
-import { clipTokens, directMLSize } from '../src/setup/image-directml.mjs'
+import { clipTokens, directMLSize, dmlArchive } from '../src/setup/image-directml.mjs'
 import { verifyRuntime, checkedModel } from '../src/setup/image-runtime.mjs'
 import { diffusionBytes, diffusionSizes, localImage, samplingProgress, setupDiffusion, vulkanDevice } from '../src/setup/diffusion.mjs'
 
@@ -125,20 +125,31 @@ test('a cancelled DirectML probe never initiates a fallback download and GPU exp
 
 // Optional integration run against an already prepared, isolated Windows profile.
 // Network is disabled so this test never initiates a multi-gigabyte download.
-const home=process.env.FREE_CODE_IMAGE_TEST_HOME && path.resolve(process.env.FREE_CODE_IMAGE_TEST_HOME)
+const prepared=process.env.FREE_CODE_IMAGE_TEST_HOME && path.resolve(process.env.FREE_CODE_IMAGE_TEST_HOME)
+// Optional read-only DirectML weights in another library. Extract only the
+// runtime in our disposable home, never unpack anything under that library.
+const weightHome=process.env.FREE_CODE_IMAGE_TEST_WEIGHTS && path.resolve(process.env.FREE_CODE_IMAGE_TEST_WEIGHTS)
 test('installed local image pipeline reports its actual backend and writes a PNG',
-  {skip:!home || process.platform!=='win32' || process.arch!=='x64'},async t=>{
+  {skip:(!prepared && !weightHome) || process.platform!=='win32' || process.arch!=='x64'},async t=>{
     const temp=await mkdtemp(path.join(tmpdir(),'fc-image-test-'))
     t.after(()=>rm(temp,{recursive:true,force:true}))
     const target=path.join(temp,'fox.png')
     const signal=AbortSignal.timeout(4200000)
     const paths={sdEngine:'native',imageQuality:process.env.FREE_CODE_IMAGE_TEST_QUALITY??'fast',
       imageDevice:process.env.FREE_CODE_IMAGE_TEST_DEVICE??'gpu'}
+    const home=weightHome?path.join(temp,'isolated'):prepared
     const tools=packageTools({home,signal,request:async()=>{throw Error('Missing local asset')}})
-    const image=await setupDiffusion({home,paths,signal,progress(){},...tools})
-    const updates=[]
-    const result=await localImage({home,components:{image},signal,imageProgress:event=>updates.push(event)},target,{
+    if(weightHome) {
+      const storage=path.join(home,'runtime','packages')
+      await mkdir(storage,{recursive:true})
+      await copyFile(await checkedModel(weightHome,dmlArchive,signal),path.join(storage,dmlArchive.file))
+      tools.obtain=spec=>checkedModel(weightHome,spec,signal)
+    }
+    const image=await setupDiffusion({home,paths,signal,progress(){},...tools,weightHome,preferDirectML:!!weightHome})
+    const updates=[],start=performance.now()
+    const result=await localImage({home,weightHome,components:{image},signal,imageProgress:event=>updates.push(event)},target,{
       prompt:'a photograph of a red fox in the snow',width:512,height:512,steps:20,seed:207})
+    t.diagnostic(JSON.stringify({...result,renderSeconds:(performance.now()-start)/1000}))
     const png=await readFile(target)
     assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a')
     assert.equal(png.length,result.bytes)

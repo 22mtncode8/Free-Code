@@ -7,6 +7,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { startServer } from '../src/server.mjs'
 import { starterConfig } from '../src/starter.mjs'
+import { basicPlugins } from '../public/capabilities.mjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const home = await mkdtemp(path.join(os.tmpdir(), 'free-code-smoke-'))
 const real = process.argv.includes('--real')
@@ -36,8 +37,17 @@ const snap = async name => {
 try {
   browser = await chromium.launch({channel:'chrome',headless:true})
   page = await browser.newPage({viewport:{width:1366,height:840},locale:'ru-RU'})
+  await page.route('**/hf-search',route=>route.fulfill({json:{models:[]}}))
   page.setDefaultTimeout(7500)
   page.on('pageerror', e => errors.push(e.message))
+  page.on('response',response=>{
+    if (response.status()>=400) {
+      const request=response.request()
+      const route=new URL(response.url()).pathname
+      const op=route==='/api'?request.postDataJSON()?.op:''
+      errors.push([response.status(),route,op].join(' '))
+    }
+  })
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   const click = selector => page.locator(selector).first().click()
   const act = (action, id) => click('[data-action="' + action + '"]' + (id ? '[data-id="' + id + '"]' : ''))
@@ -108,13 +118,18 @@ try {
   await ask('Замени в файле main.py «def double(» на «def twice(»')
   await approve()
   assert.match(await readFile(path.join(root,'main.py'),'utf8'),/def twice/)
-  await act('restore')
+  // Both creation and editing now offer undo. Target the edit, not the
+  // earlier revision that created main.py and is no longer current.
+  const project=server.api.store.projects()[0].id
+  const revision=server.api.store.messages(server.api.store.chats()[0].id).findLast(m=>m.detail.tool==='code.edit').detail.revision
+  assert.ok(revision)
+  await act('restore',project+':'+revision)
   await act('confirm')
   await page.locator('#notice').filter({hasText:'main.py'}).waitFor()
   assert.equal(await readFile(path.join(root,'main.py'),'utf8'),generated)
   if (real) {
     await click('nav [data-action=plugins]')
-    assert.equal(await page.locator('#catalog .tile').count(),5)
+    assert.equal(await page.locator('#catalog .tile').count(),basicPlugins.length)
     assert.equal(await page.locator('[data-action=install][data-id=sound]').count(),0)
     await page.keyboard.press('Escape')
     // Media actions below are deterministic plugin calls. Use a medium

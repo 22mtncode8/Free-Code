@@ -1,0 +1,815 @@
+{
+  "tiny-moe": {
+    "id": "FlameF0X/TinyMoE-100m-2x8-chat-stage1",
+    "revision": "6882ed2bc7af58a1dae3049a05daf33e0bde1adf",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "chat_template.jinja",
+        "size": 403,
+        "sha256": "dbcf97b2dcfb40e54f52115e6abce6d52f310aad15002d99a74db6d84c5f9549"
+      },
+      {
+        "file": "config.json",
+        "size": 825,
+        "sha256": "7c0e8d253682e01c3e06d8b84382cdf72b219564f23a2a13e03d3b1ddc1427c6"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 133,
+        "sha256": "66a21b6910257ce71a36f2e112d8584d5bcef4606a3c3b73428352760e2f260d"
+      },
+      {
+        "file": "model.safetensors",
+        "size": 199677576,
+        "sha256": "720e7f5dc0986d0168c31d57c0dd1efc5ef53ab0a70b2af29d3a22de06feb1c3"
+      },
+      {
+        "file": "special_tokens_map.json",
+        "size": 1021,
+        "sha256": "fbd5b0c50b653a6512b167e0ea88242752e07d101711266ab458b763579c72f2"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 3506167,
+        "sha256": "4ed86efdee9c0d874ee9ea1f04f61baaae06e93efe1f2cfe9427e1865e9a14f1"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 1700,
+        "sha256": "68dcb848e8066c8ae295ad6c43f7d9de3989d628f40c57248b53ac2401a63ac6"
+      }
+    ],
+    "arch": "MixtralForCausalLM",
+    "parameters": 100000000,
+    "context": 4096,
+    "ggufs": []
+  },
+  "smol-135": {
+    "id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "config.json",
+        "size": 861,
+        "sha256": "8eb740e8bbe4cff95ea7b4588d17a2432deb16e8075bc5828ff7ba9be94d982a"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 132,
+        "sha256": "87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013"
+      },
+      {
+        "file": "merges.txt",
+        "size": 466391,
+        "sha256": "0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510"
+      },
+      {
+        "file": "model.safetensors",
+        "size": 269060552,
+        "sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c"
+      },
+      {
+        "file": "special_tokens_map.json",
+        "size": 655,
+        "sha256": "2b7379f3ae813529281a5c602bc5a11c1d4e0a99107aaa597fe936c1e813ca52"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 2104556,
+        "sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 3764,
+        "sha256": "4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df"
+      },
+      {
+        "file": "vocab.json",
+        "size": 800662,
+        "sha256": "82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79"
+      }
+    ],
+    "snapshot": "7e27bd9f95328f0f3b08261d1252705110c806f8",
+    "arch": "LlamaForCausalLM",
+    "parameters": 135000000,
+    "context": 8192,
+    "ggufs": [
+      {
+        "id": "bartowski/SmolLM2-135M-Instruct-GGUF",
+        "revision": "09816acd5d99df7be770d85ea30822623dab342c",
+        "files": [
+          {
+            "file": "SmolLM2-135M-Instruct-IQ3_M.gguf",
+            "sha256": "e8a0e942fe93529b7601a7620c8aa1bdc1bede40ff668ed9d6339686384392d7",
+            "size": 90213472
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-IQ3_XS.gguf",
+            "sha256": "dfb39501dd5f4b5e0bf0285e195ba044b5fd1b2b26eb12c166c116d5c867bbce",
+            "size": 88202080
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-IQ4_XS.gguf",
+            "sha256": "d766661c2e39c3da78d8eddf15287af263dce1eedc1c9c8093ed8e54eb067dbc",
+            "size": 90897760
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q2_K.gguf",
+            "sha256": "741ad12b64088fedc17c33aacb22e48be1972ef36a39f03666dd68bd15614fb9",
+            "size": 88202080
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q2_K_L.gguf",
+            "sha256": "741ad12b64088fedc17c33aacb22e48be1972ef36a39f03666dd68bd15614fb9",
+            "size": 88202080
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q3_K_L.gguf",
+            "sha256": "af0cfb0051df7e10205f841dfc744f033ca245f7e2df001e51c00e36296792e8",
+            "size": 97533280
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q3_K_M.gguf",
+            "sha256": "0b431be309b25c9496463b3362d89a7156c44cdd899ee64f1390f11a059188ef",
+            "size": 93510496
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q3_K_S.gguf",
+            "sha256": "7add77b8d3736d6b2fd21dc96e69be026f19bde843e9988b43cef1315fc5eebe",
+            "size": 88202080
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q3_K_XL.gguf",
+            "sha256": "af0cfb0051df7e10205f841dfc744f033ca245f7e2df001e51c00e36296792e8",
+            "size": 97533280
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_0.gguf",
+            "sha256": "bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03",
+            "size": 91893088
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_0_4_4.gguf",
+            "sha256": "46dc6d6135f2bc0f20545bc00f6d82fbcffc4d6eddf1f390db1fb5a605f130e6",
+            "size": 91727200
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_0_4_8.gguf",
+            "sha256": "c26af42515f42f38166012de59c6818c88862c4408bb548cbb90fcb4caf1e0e4",
+            "size": 91727200
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_0_8_8.gguf",
+            "sha256": "ee5e106cc3f9b6fd52d8ef4f82a8352a11eef7c7d5c905d5dfbbbcd5631fbad0",
+            "size": 91727200
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_K_L.gguf",
+            "sha256": "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+            "size": 105454432
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+            "sha256": "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+            "size": 105454432
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_K_S.gguf",
+            "sha256": "a8654d8eb14c45ef3c6170b3f0c6ccd02ba3e1a6b406ca02f4ffadf0b1b222a0",
+            "size": 102039904
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q5_K_L.gguf",
+            "sha256": "731d0c9cf598dada9712242ceddcca88aa0502fc8f9b8f773917df9f9113463a",
+            "size": 112103776
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q5_K_M.gguf",
+            "sha256": "731d0c9cf598dada9712242ceddcca88aa0502fc8f9b8f773917df9f9113463a",
+            "size": 112103776
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q5_K_S.gguf",
+            "sha256": "604c0c03ddcc3539d54705d0a165bd7ea8e7e9f5acb4bc8456cf136ef09d9a4e",
+            "size": 109974880
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q6_K.gguf",
+            "sha256": "012e83bc3f8ae14bdead7abdd577bdb0b8ad5a3a913ac1a843a6a3a8d7d5d8a5",
+            "size": 138383200
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q6_K_L.gguf",
+            "sha256": "012e83bc3f8ae14bdead7abdd577bdb0b8ad5a3a913ac1a843a6a3a8d7d5d8a5",
+            "size": 138383200
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q8_0.gguf",
+            "sha256": "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83",
+            "size": 144811360
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-f16.gguf",
+            "sha256": "f535f83ec568d040f88ddc04a199fa6da90923bbb41d4dcaed02caa924d6ef57",
+            "size": 270885952
+          }
+        ]
+      },
+      {
+        "id": "unsloth/SmolLM2-135M-Instruct-GGUF",
+        "revision": "9e6855bc4be717fca1ef21360a1db4b29d5c559a",
+        "files": [
+          {
+            "file": "SmolLM2-135M-Instruct-F16.gguf",
+            "sha256": "5157ca60744d21631818364854ac8e4452e1b8022d2ab4c8a2f9cda2344afb30",
+            "size": 270885952
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q2_K.gguf",
+            "sha256": "c53fe6626c7165ebfd8de5db22edc3f719b813da001e662bc5cb453f2540a076",
+            "size": 88201792
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q3_K_M.gguf",
+            "sha256": "3e8e1ce198396779d5a8e60e20c469ad5e064624f4e99790af40de57b46fec95",
+            "size": 93510208
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+            "sha256": "ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747",
+            "size": 105454144
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q5_K_M.gguf",
+            "sha256": "4ffe3cb59ea03238cea3f4a4b03fe516bcd827b6bd02c868a64cf31b2f94dab9",
+            "size": 112103488
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q6_K.gguf",
+            "sha256": "1b4cac34723e9f710d661d5c26f658d81c0d35d10c34e104b4d094ad0e89bdd2",
+            "size": 138382912
+          },
+          {
+            "file": "SmolLM2-135M-Instruct-Q8_0.gguf",
+            "sha256": "c4a3dd037301b6ecea31d6da37f5cd793ead920dd5ddfe6d589294628d6ce66a",
+            "size": 144811072
+          }
+        ]
+      }
+    ]
+  },
+  "coder-05": {
+    "id": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+    "revision": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "config.json",
+        "size": 659,
+        "sha256": "b1e58593cd31852f7da5c2fc31ddf6135b9c066c0fd9177a4bbe95717083adff"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 243,
+        "sha256": "fdaccbcb02f3e1e7914ccb0f69ebe899071ffd27cf825166d823163e156870f2"
+      },
+      {
+        "file": "merges.txt",
+        "size": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+      },
+      {
+        "file": "model.safetensors",
+        "size": 988097824,
+        "sha256": "f9523886352217ded3aeeef552b381af79d568c6d49a4b9e423288cea56b0a44"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 7305,
+        "sha256": "959e7f1d9a1b7641a6d6ce05ca97b75c7894fcb66cbe5a040406458fb1128ee4"
+      },
+      {
+        "file": "vocab.json",
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "snapshot": "dd8698010d14878d5051a27398a3c7dd828f89c8",
+    "arch": "Qwen2ForCausalLM",
+    "parameters": 500000000,
+    "context": 8192,
+    "ggufs": [
+      {
+        "id": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+        "revision": "ebb2015119c907b064c512bf053e945850b5875f",
+        "files": [
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-fp16.gguf",
+            "sha256": "bb69b303c65113199b19c72f9c75bca449200b6cdf807e0f7d8822f669c02e64",
+            "size": 1266425728
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q2_k.gguf",
+            "sha256": "f9bddf294ef15c80bb64a2cdcf15d5b25caf88fb4f4a12383bc9f7a01a09c2e3",
+            "size": 415182720
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q3_k_m.gguf",
+            "sha256": "dea21a75164dc20bf27fc983f3ef00cb99afb6f935311e19ef442a84deaa0a96",
+            "size": 432041856
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q4_0.gguf",
+            "sha256": "9739055e046d62a937e5b7879012209ef40ebea8a1569a96028de491f3f091d5",
+            "size": 428730240
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+            "sha256": "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32",
+            "size": 491400064
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q5_0.gguf",
+            "sha256": "42c9adb0206fe51a838c8568e813756cba108238ddc8f3c3bcc61525a53fe2ea",
+            "size": 490475392
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q5_k_m.gguf",
+            "sha256": "7f6a0b1670c9fff2cccbf8746dff19bb9c023708c8ca7702e4d49805985ecbac",
+            "size": 522186624
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q6_k.gguf",
+            "sha256": "c2adc7ad8b1733efd153af0f6c0364fd8fffce020a4ddf64fb8846b800c4a4e6",
+            "size": 650379136
+          },
+          {
+            "file": "qwen2.5-coder-0.5b-instruct-q8_0.gguf",
+            "sha256": "e1a77721fa97d412f121878223eec81fb4ae6f271e18f922d746711f67b344d1",
+            "size": 675710848
+          }
+        ]
+      }
+    ]
+  },
+  "coder-15": {
+    "id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+    "revision": "2e1fd397ee46e1388853d2af2c993145b0f1098a",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "config.json",
+        "size": 660,
+        "sha256": "88f9a17863c05fb313515d2ff74b1098e0c35579f99068e32beda00618508ae0"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 242,
+        "sha256": "1a628a5775bc69cde01c6749a531150ca4d3189652c618a174f7077923acf3b1"
+      },
+      {
+        "file": "merges.txt",
+        "size": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+      },
+      {
+        "file": "model.safetensors",
+        "size": 3087467144,
+        "sha256": "c1b9b30e907950516ba3c646bdf570d8084c25a6410a0cdca80cf04b11bc13a8"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 7305,
+        "sha256": "959e7f1d9a1b7641a6d6ce05ca97b75c7894fcb66cbe5a040406458fb1128ee4"
+      },
+      {
+        "file": "vocab.json",
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "snapshot": "357b899b4714bf46d935fb9911e8139b5b9efc29",
+    "arch": "Qwen2ForCausalLM",
+    "parameters": 1500000000,
+    "context": 8192,
+    "ggufs": [
+      {
+        "id": "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+        "revision": "f86cb2c1fa58255f8052cc32aeede1b7482d4361",
+        "files": [
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q2_k.gguf",
+            "sha256": "3ec56d48cc5acdb93c4323f0d01a3b5db0c73c54fe71831199223720d37f6fcd",
+            "size": 752880192
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q3_k_m.gguf",
+            "sha256": "d281a3a0010df03c8a0e3ffebd7f9444a95244fb518f132c5475e4b48d9adb5e",
+            "size": 924456000
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q4_0.gguf",
+            "sha256": "aa8353e0d0fca3a0041828701e90db7635197400f040676d11d7798665fa316e",
+            "size": 1066227264
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
+            "sha256": "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046",
+            "size": 1117320768
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q5_0.gguf",
+            "sha256": "5ce1b3d37dc2bd8a75c335c59bebfa1d28a58cab14454369c3dba71b10abe3f5",
+            "size": 1259173440
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q5_k_m.gguf",
+            "sha256": "f15d02e8e51a5c6f9448b972819acfa66aee4d8bb7d881a8b8ba3d90da08ef09",
+            "size": 1285494336
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q6_k.gguf",
+            "sha256": "9b05dce8089197c866b9f76e1db45de8617cda98d9d06059958cb8ad32c56dfa",
+            "size": 1464178752
+          },
+          {
+            "file": "qwen2.5-coder-1.5b-instruct-q8_0.gguf",
+            "sha256": "507de59046601282ba768a9789900e6ccf60ed93ddf346730b7c68eb0715bc47",
+            "size": 1894532160
+          }
+        ]
+      }
+    ]
+  },
+  "coder-7": {
+    "id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "config.json",
+        "size": 663,
+        "sha256": "c0242402ad6a13b331ea320feea8c7e3776ffb7a4eff0757b9cd667e116d9a28"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 242,
+        "sha256": "1a628a5775bc69cde01c6749a531150ca4d3189652c618a174f7077923acf3b1"
+      },
+      {
+        "file": "merges.txt",
+        "size": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+      },
+      {
+        "file": "model-00001-of-00004.safetensors",
+        "size": 4877660776,
+        "sha256": "0b6f069918b07c064cbba8ae4f00f529aa9bbf84b7cdfcb7fc2694a40f6aa8ef"
+      },
+      {
+        "file": "model-00002-of-00004.safetensors",
+        "size": 4932751008,
+        "sha256": "c3d46733e7aa054ea7b063fbccd0a5a08446e7bd1814bef26936c5aa1331da62"
+      },
+      {
+        "file": "model-00003-of-00004.safetensors",
+        "size": 4330865200,
+        "sha256": "9fe45dacee087385b3d2d6dd27a7413a8a56d95f145772facc148fa86fc73446"
+      },
+      {
+        "file": "model-00004-of-00004.safetensors",
+        "size": 1089994880,
+        "sha256": "5aa6e5cbe642377fd441fb4e60e83cca96b2bcd9820e245b9ea06d94653f17f2"
+      },
+      {
+        "file": "model.safetensors.index.json",
+        "size": 27752,
+        "sha256": "998a078123ffc97763690de7f2a677eb89168af5eaf8a5e12e6bc24d18e25bdb"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 7305,
+        "sha256": "959e7f1d9a1b7641a6d6ce05ca97b75c7894fcb66cbe5a040406458fb1128ee4"
+      },
+      {
+        "file": "vocab.json",
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "snapshot": "4bbe56d41897ba0fff8b3c9cd18cc56b8a23bbc8",
+    "arch": "Qwen2ForCausalLM",
+    "parameters": 7000000000,
+    "context": 8192,
+    "ggufs": [
+      {
+        "id": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+        "revision": "13fb94bfda8c8cf22497dc57b78f391a9acb426a",
+        "files": [
+          {
+            "file": "qwen2.5-coder-7b-instruct-fp16.gguf",
+            "sha256": "688cb5d19a53f91843be63eacca134c3d7dfe9364c4263c67bbeb8c56bd16554",
+            "size": 15237853184
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q2_k.gguf",
+            "sha256": "6ce2630974b0ef631e2b29064cd10a9cb16b278d001961d72bfd86987392c8d9",
+            "size": 3015940032
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q3_k_m.gguf",
+            "sha256": "ff5c64615cf8a44651d208e9d8da1f753feefc21605e6c1ee67957aa77257c3c",
+            "size": 3808391104
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q4_0.gguf",
+            "sha256": "8561411b4705cbf2d105cf8e2084c6d6f1bcaba415249ce65fc5f21230d4961b",
+            "size": 4431390720
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+            "sha256": "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c",
+            "size": 4683073536
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q5_k_m.gguf",
+            "sha256": "586844eac4d6d6321689f0192c8aa8e69cd8625974a5cc2d925b1a03366e4d16",
+            "size": 5444831232
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q6_k.gguf",
+            "sha256": "46291ddea1bfb608fe63d9a1907eea6918bda87a7626593edc4bf97c5fd73f9d",
+            "size": 6254198784
+          },
+          {
+            "file": "qwen2.5-coder-7b-instruct-q8_0.gguf",
+            "sha256": "b36a4e1c3ddf2ba6fd5501b926128e5fc6430881caaff07e9629bd18f06f685f",
+            "size": 8098525184
+          }
+        ]
+      }
+    ]
+  },
+  "coder-14": {
+    "id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+    "revision": "aedcc2d42b622764e023cf882b6652e646b95671",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "config.json",
+        "size": 663,
+        "sha256": "9051fe83840dcd3a0f7e9f5b3372fc3927419eb56983273eac2dc635a5da7eae"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 243,
+        "sha256": "fdaccbcb02f3e1e7914ccb0f69ebe899071ffd27cf825166d823163e156870f2"
+      },
+      {
+        "file": "merges.txt",
+        "size": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"
+      },
+      {
+        "file": "model-00001-of-00006.safetensors",
+        "size": 4986211280,
+        "sha256": "b14a60aa35c07e58da61cbe6c8b2819e60a043dd98001f14736045c6062e79a0"
+      },
+      {
+        "file": "model-00002-of-00006.safetensors",
+        "size": 4954847344,
+        "sha256": "03b8de22c48a523646ac0a38aa36471529e22cdd1238ce43b44bf5014d64098a"
+      },
+      {
+        "file": "model-00003-of-00006.safetensors",
+        "size": 4954847392,
+        "sha256": "97587f9d511af15bce6295a15b10c43f504b16fcddf22db9c87356df17ffff3f"
+      },
+      {
+        "file": "model-00004-of-00006.safetensors",
+        "size": 4954847392,
+        "sha256": "ed34a72606341f8774d21661ad8ec9e59deffad8c63ceebd2f6db86f163bee7d"
+      },
+      {
+        "file": "model-00005-of-00006.safetensors",
+        "size": 4954847392,
+        "sha256": "657a6388cfe547498159dfb6507b9c1ead09a6fbab154c22942bbf963aef4208"
+      },
+      {
+        "file": "model-00006-of-00006.safetensors",
+        "size": 4734533160,
+        "sha256": "3dbbc07addfc989662fd6bf88798970b278c98630f88eed5d23256fc99365dae"
+      },
+      {
+        "file": "model.safetensors.index.json",
+        "size": 47472,
+        "sha256": "425811015c8708208c9efc04c4cfae250c7927a1b04c99dda5a9121caf4bf77a"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 7305,
+        "sha256": "959e7f1d9a1b7641a6d6ce05ca97b75c7894fcb66cbe5a040406458fb1128ee4"
+      },
+      {
+        "file": "vocab.json",
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "snapshot": "1a62978099f9b19f72fdd191988ff958abb18561",
+    "arch": "Qwen2ForCausalLM",
+    "parameters": 14000000000,
+    "context": 8192,
+    "ggufs": [
+      {
+        "id": "Qwen/Qwen2.5-Coder-14B-Instruct-GGUF",
+        "revision": "d0a692ef765eefbf2fabb130b3cb2e8917e3d225",
+        "files": [
+          {
+            "file": "qwen2.5-coder-14b-instruct-fp16.gguf",
+            "sha256": "f0caced9823778600314115bf0b96834a0e82f6024e2af96625147626a1d8158",
+            "size": 29547716032
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q2_k.gguf",
+            "sha256": "4542a8bb0c0ae6fb3dafeb305c61a8d6b2f894e96bb667d60cda105a1f313176",
+            "size": 5770497408
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q3_k_m.gguf",
+            "sha256": "93b69ebf2883dcd4d8fa0ebd4b4589ae0f3eedc721ac391a46d36d90762f4640",
+            "size": 7339203968
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q4_0.gguf",
+            "sha256": "561c8955089ad330dff56a40a001eb8bb4e12746354e76d0262bd65ab4640864",
+            "size": 8517725568
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q4_k_m.gguf",
+            "sha256": "c1e659736d89ac1065fb495330fb824d94001974a4bfa78e7270e43476a8d940",
+            "size": 8988110272
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q5_0.gguf",
+            "sha256": "d8278f735a194fa9600b880e0f8284ca629db35314386a8166cfd273dcd8a864",
+            "size": 10266553792
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q5_k_m.gguf",
+            "sha256": "98ab25e0132e3f1e6d3554e1b64de2b5021908819b740d9c208430117e49a775",
+            "size": 10508873152
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q6_k.gguf",
+            "sha256": "302a079369ad8b66c8e8ec1bfa62d109c64d8015e9bfd52d9c6cf4c6c9f36b5f",
+            "size": 12124683712
+          },
+          {
+            "file": "qwen2.5-coder-14b-instruct-q8_0.gguf",
+            "sha256": "8180f66e3458e298830cebe7c9e8a9bde0ae6511d399fd99d3385b64324ac85d",
+            "size": 15701597632
+          }
+        ]
+      }
+    ]
+  },
+  "qwen3-30": {
+    "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+    "revision": "0d7cf23991f47feeb3a57ecb4c9cee8ea4a17bfe",
+    "license": "apache-2.0",
+    "arch": "Qwen3MoeForCausalLM",
+    "parameters": 30532122624,
+    "context": 4096,
+    "files": [
+      {
+        "file": "config.json",
+        "size": 963,
+        "sha256": "a1ee086a68d0cbfc87316da00ba4b8507bd1292978108e2496201a30a450f438"
+      },
+      {
+        "file": "generation_config.json",
+        "size": 239,
+        "sha256": "19d306dd769db12a9d710b44cf7f83b635efbe5166b84fb4358a08fb7d88bb53"
+      },
+      {
+        "file": "model-00001-of-00016.safetensors",
+        "size": 3998893112,
+        "sha256": "afe775cbdefb257e1bf1d8551fb930bd4b78d74da0b10bbb651f6b6a6f67c325"
+      },
+      {
+        "file": "model-00002-of-00016.safetensors",
+        "size": 3999974192,
+        "sha256": "c0eefe9ed74050f4144fcb1b614c6915462e756b6673a9cca67f446b00c3434f"
+      },
+      {
+        "file": "model-00003-of-00016.safetensors",
+        "size": 3997360832,
+        "sha256": "18ebd81e648667b1513786fc75886044e8ccb06b04562a35cbea59a41e4bcbbf"
+      },
+      {
+        "file": "model-00004-of-00016.safetensors",
+        "size": 3999975056,
+        "sha256": "5df2f491c8c96651963a0d84db89d7647febc0e5f4f96cc67c2edac2d4a731b2"
+      },
+      {
+        "file": "model-00005-of-00016.safetensors",
+        "size": 3999975400,
+        "sha256": "276477e938cd0de42c967faa7c10bc03a1a4b3e82135d5e17469152d0dd5374e"
+      },
+      {
+        "file": "model-00006-of-00016.safetensors",
+        "size": 3999975400,
+        "sha256": "ac03cec889c40085113ddcb8f73216a157e7b83f06bb37aaf6a4699b84fa4abe"
+      },
+      {
+        "file": "model-00007-of-00016.safetensors",
+        "size": 3999975472,
+        "sha256": "382aee85a70fccca2bde6043a0aefc16f3fd2e87e2a8d1ccf1eba442f7a98e92"
+      },
+      {
+        "file": "model-00008-of-00016.safetensors",
+        "size": 3997362064,
+        "sha256": "effec719bf78d74170f294d94f1240b8f6f30c5402a04a3dc2cb42c8cdaa101a"
+      },
+      {
+        "file": "model-00009-of-00016.safetensors",
+        "size": 3999975408,
+        "sha256": "6f272f00be2100f34d3a0463fb6e66b106f015bbc9aaba02b1898a102938d7c1"
+      },
+      {
+        "file": "model-00010-of-00016.safetensors",
+        "size": 3999975400,
+        "sha256": "c2bc4101cde6b7c9dda36bbdff815c2ff19541d7732e94d306d87a0806c133b3"
+      },
+      {
+        "file": "model-00011-of-00016.safetensors",
+        "size": 3999975408,
+        "sha256": "adb34c5b4c1e4c85527218638c246181ffb7763ed033c0f3d09f5242e7022712"
+      },
+      {
+        "file": "model-00012-of-00016.safetensors",
+        "size": 3987924896,
+        "sha256": "d4276b408eca9c249fd317f725074e9a443107ca6cfd518d5cea3911f1cefce2"
+      },
+      {
+        "file": "model-00013-of-00016.safetensors",
+        "size": 3999975088,
+        "sha256": "c7070b4e079477665f2a6f5a26704bdcbd757afa4b7edc3d628128abe9157c51"
+      },
+      {
+        "file": "model-00014-of-00016.safetensors",
+        "size": 3999975400,
+        "sha256": "c50e816929903e80e9e6ca4d6eec3b643a50478e61407495fbc10f3c999b0fd5"
+      },
+      {
+        "file": "model-00015-of-00016.safetensors",
+        "size": 3999975400,
+        "sha256": "5351255875a9b79507db1357e61f109ec880fd3e4a2000d5f7c51494aa77d288"
+      },
+      {
+        "file": "model-00016-of-00016.safetensors",
+        "size": 1085307128,
+        "sha256": "fa5623e55641935f938894cc91090732452ef22da12596e857c8dff4fa71627b"
+      },
+      {
+        "file": "model.safetensors.index.json",
+        "size": 1699758,
+        "sha256": "8dde190b862c7c80ec7403c6495de00c60bbaf246ed479cee4506284989c584c"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 9377,
+        "sha256": "a62ff0a2472a0fa1b8eaabcb57c59b58afa42a22831dc141400b6e0cf2b65ce3"
+      }
+    ],
+    "ggufs": []
+  }
+}

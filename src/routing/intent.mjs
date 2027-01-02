@@ -1,5 +1,10 @@
+import { inspectionRequest } from './inspection.mjs'
+
 // Matching selects instructions and tool schemas. It never grants access or executes a tool.
 const topics = {
+  navigator:/найди (?:символ|определение|объявление|использования)|структур[ау] файла|где (?:определен|объявлен)|\b(?:find (?:symbol|references|definition)|outline of)\b/iu,
+  quality:/проверь синтаксис|пустые ссылки|статическ\p{L}* проверк|\b(?:check syntax|static check|broken anchors)\b/iu,
+  layout:/проверь (?:в[её]рстку|адаптивность)|горизонтальн\p{L}* прокрутк|\b(?:check (?:responsive )?layout|horizontal overflow)\b/iu,
   files: /файл|папк|директор|каталог|файли|тэчк|бум[аә]|қалта|\b(?:files?|folders?|directory|directories|workspace|datei\w*|ordner|archivo\w*|carpeta\w*|fichier\w*|dossier\w*|cartell\w*|plik\w*|folder\w*|arquivo\w*|pasta\w*|dosya\w*|klasör)|ملف|مجلد|फ़ाइल|फाइल|फ़ोल्डर|文件|目录|ファイル|フォルダ|파일|폴더/u,
   code: /код(?:а|ом|е|у|инг)?(?:$|[^\p{L}])|скрипт|программ|розроб|бағдарлама|функци|функці|исправь ошиб|рефактор|\.((?:m|c)?js|jsx|tsx?|py|html|css|cpp|rs|go|java)\b|\b(?:code|coding|function\w*|script\w*|debug\w*|refactor\w*|python|html|css|javascript|typescript|landing page|bugfix|fix bugs?|programm\w*|funktion\w*|código|función|fonction\w*|codice|funzione|kod|funkcj\w*|programa|função|fonksiyon)|برمج|كود|شيفرة|कोड|प्रोग्राम|代码|函数|编程|コード|関数|プログラム|코드|함수|프로그래/u,
   terminal: /командн|терминал|термінал|запусти тест|сборк|собери проект|жинақтау|\b(?:npm|pnpm|yarn|shell|terminal\w*|command\w*|tests?|build|befehl\w*|compil\w*|comando\w*|commande\w*|polecen\w*|komut\w*)\b|طرفية|أوامر|टर्मिनल|कमांड|终端|命令|ターミナル|コマンド|터미널|명령/u,
@@ -39,6 +44,8 @@ function normalize(text) {
 }
 
 function primary(task) {
+  const inspection=inspectionRequest(task)
+  if (inspection) return inspection.tool.split('.')[0]
   const action = Object.keys(actions).find(id=>actions[id].test(task))
   if (action==='code' || !action) {
     if (topics.unity.test(task)) return 'unity'

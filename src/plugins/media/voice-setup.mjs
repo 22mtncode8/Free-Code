@@ -15,7 +15,7 @@ const archive = {
 
 // Pin the ONNX file and its matching JSON together. Each folder contains a
 // MODEL_CARD with the training data attribution and applicable license.
-const repository = 'https://huggingface.co/rhasspy/piper-voices/resolve/375a0fe641dea077c2a47b4e9a056d6da521eed3/';
+export const repository = 'https://huggingface.co/rhasspy/piper-voices/resolve/375a0fe641dea077c2a47b4e9a056d6da521eed3/';
 const voices = {
   ru: ['ru_RU-denis-medium', 63201294, '15fab56e11a097858ee115545d0f697fc2a316c41a291a5362349fb870411b0a',
     4823, '831c860dac0b5073eaa81610a0a638ec23d90a6cf8e5f871b4485c2cec3767c8'],
@@ -54,7 +54,9 @@ const samples = {
 };
 
 // Cover DLLs and phoneme data as well as the executable when reusing an install.
-async function verifyEngine(root, signal) {
+export async function verifyEngine(root, signal) {
+  const dir = await lstat(root);
+  if (!dir.isDirectory() || dir.isSymbolicLink()) throw Error('Неверная папка Piper');
   const files = [];
   const invalid = () => Error('Не совпадает контрольная сумма Piper');
   let size = 0;
@@ -63,6 +65,7 @@ async function verifyEngine(root, signal) {
       signal?.throwIfAborted();
       const file = join(dir, entry.name);
       const name = prefix + entry.name;
+      if (entry.isSymbolicLink()) throw invalid();
       if (entry.isDirectory()) await visit(file, name + '/');
       else {
         const info = await lstat(file);
@@ -76,6 +79,9 @@ async function verifyEngine(root, signal) {
   const digest = createHash('sha256').update(files.sort().join('\n')).digest('hex');
   if (digest !== '0d9c887bb84dba4c7d93f351e65d659fcfa431cb490653aed07b225945f726b7') throw invalid();
 }
+
+export const piperRuntime = { archive, folder, bytes: unpackedBytes, component: 'Piper' };
+export const russianVoice = voices.ru;
 
 async function probeVoice(engine, settings, language, signal, home) {
   const dir = await mkdtemp(join(tmpdir(), 'free-code-voice-'));
@@ -117,7 +123,7 @@ export async function setupVoice({ home, paths, signal, progress = () => {}, obt
     }
   }
 
-  const root = await unpack({ archive, folder, bytes: unpackedBytes, component: 'Piper', check: dir => verifyEngine(dir, signal) });
+  const root = await unpack({ ...piperRuntime, check: dir => verifyEngine(dir, signal) });
   if (Object.hasOwn(espeakLanguages, language)) {
     const component = 'eSpeak NG · ' + language.toUpperCase();
     progress({ phase: 'test', component });

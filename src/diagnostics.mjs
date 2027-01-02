@@ -29,7 +29,7 @@ function npmPlan(scripts,key) {
   }
   const fingerprint=createHash('sha256').update(JSON.stringify(commands)).digest('hex')
   for (const phase in commands) commands[phase]=commands[phase].slice(0,350)
-  return scriptPlan(key,key==='test'?'npm test':'npm run playtest','npm',{commands,fingerprint})
+  return scriptPlan(key,key==='test'?'npm test':'npm run '+key,'npm',{commands,fingerprint})
 }
 
 async function nodeTests(ctx,files,dirs) {
@@ -88,7 +88,7 @@ export async function detectChecks(context) {
   let tests=npmPlan(scripts,'test')
   if (!tests && await nodeTests(ctx,files,dirs)) tests=scriptPlan('test','node --test','node')
   const python=await pythonChecks(ctx,files,dirs)
-  const game=await gamePlan(ctx,files,dirs,scripts)
+  const game=ctx.projectCheck ? npmPlan(scripts,'build') : await gamePlan(ctx,files,dirs,scripts)
   ctx.signal.throwIfAborted()
   return [tests||invalid,...python,game].filter(Boolean)
 }

@@ -1,11 +1,13 @@
 import path from 'node:path'
 import { forgeTool } from '../forge/index.mjs'
+import { pythonExecutable } from '../diagnostics/python.mjs'
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, copyFile, lstat, readdir, rename, rm, stat, unlink, writeFile, constants } from 'node:fs/promises'
 import { files, paths, readSmall, splitPath, textFile } from '../paths.mjs'
 import { asText, check, choice, number, string } from '../validate.mjs'
+import { replaceUnique } from '../text-patch.mjs'
 
 const digest = data => createHash('sha256').update(data).digest('hex')
 
@@ -19,7 +21,7 @@ async function stamp(file) {
   return [dev, ino, ctimeNs, mtimeNs, size, nlink].join(':')
 }
 
-async function fileHash(ctx, name) {
+export async function fileHash(ctx, name) {
   const hash = createHash('sha256')
   const file = await ctx.input(name)
   const before = await stamp(file)
@@ -38,7 +40,7 @@ async function verify(ctx, name, expected) {
   ctx.signal?.throwIfAborted()
 }
 
-async function history(ctx) {
+export async function history(ctx) {
   check(splitPath(ctx.projectId).length === 1, 'Неверный проект')
   const dir = await paths(ctx.home).folder('history/' + ctx.projectId, true)
   return { dir, ...paths(dir) }
@@ -55,17 +57,23 @@ async function replaceFile(ctx, name, data, expected, mode) {
   } finally { await rm(temp, { force: true }) }
 }
 
-async function record(ctx, info, data, apply) {
+async function record(ctx, info, data, apply, after) {
   const id = randomUUID()
   const folder = await history(ctx)
   const base = path.join(folder.dir, id)
   const options = { flag: 'wx', mode: 0o600 }
   try {
     if (data) await writeFile(base + '.bak', data, options)
+    // The snapshots and task reference must be durable before a tool mutates
+    // the project, even if the process dies before it can emit a chat message.
+    if(ctx.taskRevision && after!=null) await writeFile(base+'.after',after,options)
     await writeFile(base + '.json', JSON.stringify({ ...info, created: performance.timeOrigin + performance.now() }), options)
+    ctx.taskRevision?.attach(id)
     await apply()
     return id
   } catch (error) {
+    ctx.taskRevision?.detach(id)
+    if(ctx.taskRevision && after!=null) await rm(base+'.after',{force:true})
     await rm(base + '.json', { force: true })
     if (data) await rm(base + '.bak', { force: true })
     throw error
@@ -84,11 +92,33 @@ async function change(ctx, name, before, after) {
     if (after != null) return replaceFile(ctx, name, after, beforeHash, mode)
     await verify(ctx, name, beforeHash)
     await unlink(file)
-  })
+  },after)
   const result = { path: name, status: after == null ? 'В корзине Free Code' : 'Изменено', revision }
   // Internal readback proof. Keep it out of the model's tool output.
   if (hash) Object.defineProperty(result,'savedDigest',{value:hash})
   return result
+}
+
+// The caller holds the project's write queue. Recheck all originals before
+// the first write, then keep the usual per-file history and conflict checks.
+export async function changeSite(ctx,changes) {
+  for (const {path,before} of changes) await verify(ctx,path,digest(before))
+  const saved=[]
+  try {
+    for (const {path,before,after} of changes) {
+      ctx.assertSiteAccess()
+      saved.push(await change({...ctx,expectedHash:undefined},path,before,after))
+    }
+    return saved
+  } catch (error) {
+    const conflicts=[]
+    for (const item of saved.reverse()) {
+      try { await restore({...ctx,signal:undefined},item.revision) }
+      catch { conflicts.push(item.path) }
+    }
+    if (conflicts.length) throw Error(error.message+' Не удалось откатить: '+conflicts.join(', '))
+    throw error
+  }
 }
 
 async function transfer(ctx, from, to, hash, mode) {
@@ -118,7 +148,7 @@ async function move({ from, to }, ctx) {
   return { path: to, revision }
 }
 
-async function metadata(folder, id) {
+export async function metadata(folder, id) {
   check(typeof id === 'string' && uuid.test(id), 'Неверный номер версии')
   const file = await folder.input(id + '.json')
   const info = JSON.parse(await readSmall(file, 32 * 1024))
@@ -147,13 +177,58 @@ export async function revisions(ctx) {
   return result.sort((a, b) => b.created - a.created).slice(0, 100)
 }
 
+// Simulate undo in reverse order before touching the first file.
+export async function restoreTask(ctx, ids) {
+  const folder=await history(ctx)
+  const pending=[]
+  const states=new Map()
+  const key=name=>process.platform==='win32'?path.normalize(name).toLowerCase():path.normalize(name)
+  async function expect(name,hash) {
+    if (!states.has(key(name))) {
+      try { states.set(key(name),await fileHash(ctx,name)) }
+      catch (error) {
+        if (error.code!=='ENOENT') throw error
+        states.set(key(name),null)
+      }
+    }
+    check(states.get(key(name))===hash,'Файл изменился после задачи: '+name+'. Отмена остановлена.')
+  }
+  for (const id of ids) {
+    const {name,to,hash,beforeHash,restored,newFile}=await metadata(folder,id)
+    if (restored) continue
+    await expect(to||name,hash)
+    if (to) {
+      await expect(name,null)
+      states.set(key(to),null)
+      states.set(key(name),hash)
+    } else if (newFile===true) states.set(key(name),null)
+    else {
+      const backup=await readSmall(await folder.input(id+'.bak'),limit)
+      check(!beforeHash || digest(backup)===beforeHash,'Резервная копия повреждена')
+      states.set(key(name),digest(backup))
+    }
+    pending.push(id)
+  }
+  check(pending.length,'Нет правок для отмены')
+  const names=[]
+  try {
+    for (const id of pending) names.push(await restore(ctx,id))
+  } catch (error) {
+    throw Error(error.message+' Уже отменено правок: '+names.length,{cause:error})
+  }
+  return [...new Set(names)]
+}
+
 export async function restore(ctx, id) {
   const folder = await history(ctx)
   const info = await metadata(folder, id)
   const { name, to, hash, mode, beforeHash } = info
   check(!info.restored, 'Версия уже восстановлена')
   ctx.signal?.throwIfAborted()
-  if (to) await transfer(ctx, to, name, hash, mode)
+  if (info.newFile===true) {
+    check(hash && !to,'Повреждён отпечаток версии')
+    await change({...ctx,expectedHash:hash},name,null,null)
+  } else if (to) await transfer(ctx, to, name, hash, mode)
   else {
     const data = await readSmall(await folder.input(id + '.bak'), limit)
     check(!beforeHash || digest(data) === beforeHash, 'Резервная копия повреждена')
@@ -166,13 +241,32 @@ export async function restore(ctx, id) {
       await replaceFile(ctx, name, data, hash, mode ?? (current.mode & 0o777))
     }
   }
+  await markRestored(folder,id,info)
+  return name
+}
+
+// A conservative inverse edit is itself a new revision. The user's complete
+// pre-undo contents therefore remain available from the project history.
+export async function restoreEditedText(ctx,name,current,merged,ids) {
+  const folder=await history(ctx)
+  const rows=[]
+  for(const id of ids) {
+    const info=await metadata(folder,id)
+    check(!info.restored && !info.to && !info.newFile && info.hash,'Версия уже отменена или недоступна')
+    rows.push({id,info})
+  }
+  await change({...ctx,expectedHash:digest(current)},name,current,merged)
+  for(const {id,info} of rows) await markRestored(folder,id,info)
+  return name
+}
+
+async function markRestored(folder,id,info) {
   const recordFile = await folder.input(id + '.json')
   const temp = recordFile + '.' + randomUUID()
   try {
     await writeFile(temp, JSON.stringify({ ...info, restored: true }), { flag: 'wx', mode: 0o600 })
     await rename(temp, recordFile)
   } finally { await rm(temp, { force: true }) }
-  return name
 }
 
 async function search({ query, path: start = '.' }, ctx) {
@@ -209,7 +303,7 @@ async function search({ query, path: start = '.' }, ctx) {
   return { matches, limited: !!queue.length || matches.length >= 60 || count > 1200 || bytes >= 20e6 }
 }
 
-function terminal({ command, args = [], timeout = 60 }, ctx) {
+async function terminal({ command, args = [], timeout = 60 }, ctx) {
   string(command, 'Программа', 4096)
   check(Array.isArray(args) && args.length <= 128, 'Аргументы указываются массивом строк')
   for (const item of args) string(item, 'Аргумент', 16000, true)
@@ -217,16 +311,31 @@ function terminal({ command, args = [], timeout = 60 }, ctx) {
   for (const [k,v] of Object.entries(process.env)) {
     if (/^(path|pathext|systemroot|windir|comspec|temp|tmp|tmpdir|home|userprofile|appdata|localappdata|lang|programfiles(\(x86\))?|programdata|systemdrive|username|user)$/i.test(k)) env[k] = v
   }
+  const python=process.platform==='win32' && /^python3?(?:\.exe)?$/i.test(command)
+  // Node decodes piped output as UTF-8. Windows Python otherwise defaults
+  // to the ANSI code page and corrupts non-ASCII paths in tool results.
+  if(python) env.PYTHONIOENCODING='utf-8'
+  const program = python ? await pythonExecutable(ctx.root,undefined,{preferPython3:/^python3/i.test(command)})
+    : /^node(?:\.exe)?$/i.test(command) ? process.execPath
+    : /^git(?:\.exe)?$/i.test(command) && ctx.settings?.git ? ctx.settings.git : command
+  ctx.signal.throwIfAborted()
+  check(program,'Не найден локальный Python в PATH. Псевдонимы Microsoft Store пропущены. Укажите путь к интерпретатору или виртуальному окружению.')
   return new Promise((resolve, reject) => {
-    const program = /^node(?:\.exe)?$/i.test(command) ? process.execPath
-      : /^git(?:\.exe)?$/i.test(command) && ctx.settings?.git ? ctx.settings.git : command
+    const startedAt=Date.now()
     execFile(program, args, {
       cwd: ctx.root, windowsHide: true, shell: false, signal: ctx.signal, env,
       maxBuffer: 1024 * 1024, timeout: number(timeout, 1, 180) * 1000
     }, (error, stdout, stderr) => {
       if (ctx.signal.aborted) return reject(ctx.signal.reason)
-      if (error?.killed || typeof error?.code === 'string') return reject(new Error(asText(error.message, 1000)))
-      resolve({ exitCode: error?.code || 0, stdout: asText(stdout, 11000), stderr: asText(stderr, 4000) })
+      if (error?.killed && !error.code) return reject(new Error('Процесс не завершился за '+timeout+' с и был остановлен. Проверьте ожидание ввода и оконный цикл.'))
+      if (error?.killed || typeof error?.code === 'string') {
+        const message=python?error.message.replaceAll(program,path.basename(program)):error.message
+        return reject(new Error(asText(message, 1000)))
+      }
+      const result={ exitCode: error?.code || 0, stdout: asText(stdout, 11000), stderr: asText(stderr, 4000),
+        ...(python?{interpreter:path.basename(program)}:{}) }
+      // This timestamp is an internal receipt, never supplied by the caller.
+      resolve(Object.defineProperty(result,'startedAt',{value:startedAt}))
     })
   })
 }
@@ -249,8 +358,11 @@ export const plugins = [
       { name: 'files.create', description: 'Создать текстовый файл', args: { path: 'путь нового файла', content: 'полное содержимое' }, permissions: ['write'],
         async run({ path, content }, ctx) {
           string(content, 'Содержимое', 512000, true)
-          await writeFile(await ctx.output(path), content, { flag: 'wx' })
-          return { path, bytes: Buffer.byteLength(content) }
+          await ctx.checkModelChange?.(path,content,undefined,ctx.signal)
+          const file=await ctx.output(path)
+          const revision=await record(ctx,{name:path,hash:digest(content),newFile:true},null,
+            ()=>writeFile(file, content, { flag: 'wx' }),content)
+          return { path, bytes: Buffer.byteLength(content), revision }
         } },
       { name: 'files.mkdir', description: 'Создать папку', args: { path: 'папка' }, permissions: ['write'],
         async run({ path }, ctx) { await ctx.folder(string(path, 'Папка', 2048), true); return { path } } },
@@ -269,16 +381,23 @@ export const plugins = [
           string(before, 'Исходный текст', 256000)
           string(after, 'Замена', 256000, true)
           const data = await textFile(ctx, path)
-          check(data.includes(before) && data.indexOf(before) === data.lastIndexOf(before), 'Фрагмент не найден или неоднозначен')
-          return change(ctx, path, data, data.replace(before, () => after))
+          const updated=replaceUnique(data,before,after,!!ctx.checkModelChange)
+          check(updated!==undefined,'Фрагмент не найден или неоднозначен')
+          await ctx.checkModelChange?.(path,updated,data,ctx.signal)
+          return change(ctx, path, data, updated)
         } }
     ]
   },
   {
     id: 'terminal', name: 'Терминал', icon: 'terminal', category: 'Разработка',
     description: 'Запускайте команды, сборки и тесты с правами текущего пользователя.',
-    instructions: 'Run executables with separate arguments. Always inspect the exit code. This is not a sandbox.',
-    tools: [{ name: 'terminal.run', description: 'Запустить процесс в папке проекта', args: { command: 'программа', args: 'JSON-массив строк', timeout: 'секунды, 1–180, необязательно' }, permissions: ['shell'], run: terminal }]
+    instructions: 'Run executables with separate arguments. Always inspect the exit code. This is not a sandbox.'+
+      (process.platform==='win32'?' Bare python3 prefers python3.exe on PATH and falls back to python.exe. Use an exact path for a specific interpreter or venv.':''),
+    tools: [
+      { name: 'terminal.run', description: 'Запустить процесс в папке проекта', args: { command: 'программа', args: 'JSON-массив строк', timeout: 'секунды, 1–180, необязательно' }, permissions: ['shell'], run: terminal },
+      { name:'terminal.openPython', description:'Открыть оконную программу Python', args:{path:'путь к .py в проекте'},
+        permissions:['read','shell','launch'], alwaysAsk:true, run:(_args,ctx)=>ctx.openPython() }
+    ]
   },
   {
     id: 'review', name: 'Ревью изменений', icon: 'git', category: 'Разработка',

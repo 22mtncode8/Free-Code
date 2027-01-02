@@ -46,8 +46,8 @@ test('media: each tool uses registered permissions', () => {
   for (const [name, tool] of tools) {
     assert.ok(tool.permissions.every(p => Object.hasOwn(permissions, p)));
     assert.ok(tool.permissions.includes('media'));
-    assert.equal(tool.permissions.includes('read'), name.startsWith('video.'));
-    assert.equal(tool.permissions.includes('write'), name !== 'video.highlights');
+    assert.equal(tool.permissions.includes('read'), name.startsWith('video.') && name !== 'video.generate' || name === 'image.edit' || name === 'speech.transcribe');
+    assert.equal(tool.permissions.includes('write'), !['video.highlights','video.analyze'].includes(name));
     assert.equal(tool.permissions.includes('imageApi'), name === 'image.generate');
   }
 });

@@ -19,7 +19,12 @@ function decode(text) {
   let obj
   try { obj = JSON.parse(text) } catch { throw Error('Сервер модели прислал некорректный JSON') }
   if (!obj || typeof obj !== 'object') throw Error('Неожиданный формат ответа модели')
-  if (obj.error) throw Error('Ошибка модели: ' + String(obj.error.message ?? obj.error).slice(0, 1000))
+  if (obj.error) {
+    const failure=Error('Ошибка модели: ' + String(obj.error.message ?? obj.error).slice(0, 1000))
+    const status=Number(obj.error.code??obj.error.status)
+    if(Number.isInteger(status) && status>=400 && status<=599) failure.apiStatus=status
+    throw failure
+  }
   return obj
 }
 
@@ -32,6 +37,28 @@ async function read(response, limit) {
   return text
 }
 
+// Groq sends reset durations even when the corresponding quota has room.
+function quotaDelay(headers,type) {
+  if(headers['x-ratelimit-remaining-'+type]!=='0') return 0
+  const raw=headers['x-ratelimit-reset-'+type]
+  if(typeof raw!=='string' || !raw || raw.length>32) return 0
+  const match=/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)(?:\.(\d{1,9}))?s)?$/.exec(raw)
+  if(!match) return 0
+  const [,hours=0,minutes=0,seconds=0,fraction='']=match
+  return hours*3600000+minutes*60000+seconds*1000+Math.ceil(Number(fraction.padEnd(9,'0'))/1e6)
+}
+
+// Retry metadata only. Never forward provider headers or error bodies.
+export function retryDelay(headers={},now=Date.now()) {
+  const hint=headers['retry-after']
+  const wait=typeof hint==='string' && /^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-now
+  const raw=Number(headers['x-ratelimit-reset'])
+  const reset=raw>1e12?raw-now:raw>1e9?raw*1000-now:0
+  const valid=ms=>Number.isSafeInteger(ms) && ms>0?ms:0
+  const quota=Math.max(valid(reset),valid(quotaDelay(headers,'requests')),valid(quotaDelay(headers,'tokens')))
+  return {retryAfterMs:Math.max(valid(wait),quota),sharedQuota:quota>0 || headers['x-should-retry']==='false'}
+}
+
 // Use a direct connection rather than ambient proxy settings. No redirect handling.
 export async function send(url, { signal, json, headers = {}, method, upload, allow404, timeout = 30_000, lookup } = {}) {
   signal?.throwIfAborted()
@@ -39,18 +66,26 @@ export async function send(url, { signal, json, headers = {}, method, upload, al
   const data = json ? JSON.stringify(json) : null
   const request = url.startsWith('https:') ? https : http
   const response = await new Promise((resolve, reject) => {
+    let incoming
     const req = request(url, {
       agent: false, signal, method: method ?? (data || upload ? 'POST' : 'GET'),
       ...(lookup ? { lookup, rejectUnauthorized:true } : {}),
       headers: data ? { ...headers, 'Content-Type': 'application/json' } : headers,
-    }, resolve)
+    }, res => { incoming=res; resolve(res) })
     req.once('error', err => {
       if (signal?.aborted) return reject(signal.reason)
+      if(err.name==='TimeoutError' || err.code==='ETIMEDOUT')return reject(Object.assign(Error('Время ожидания истекло'),{name:'TimeoutError'}))
       const error=Error('Не удалось подключиться к ' + new URL(url).origin + '. Проверьте запуск сервера и порт. ' + (err.code || err.message))
       error.modelUnavailable=['ECONNREFUSED','EHOSTUNREACH','ECONNRESET'].includes(err.code)
       reject(error)
     })
-    req.setTimeout(timeout, () => req.destroy(Error('Истекло время ожидания модели')))
+    req.setTimeout(timeout, () => {
+      const error=Object.assign(Error('Истекло время ожидания модели'),{name:'TimeoutError'})
+      // After headers the promise has settled. Fail the active reader directly
+      // so a socket reset does not obscure the reason for the interruption.
+      if(incoming) incoming.destroy(error)
+      else req.destroy(error)
+    })
     if (upload) pipeline(upload, req, { signal }).catch(reject)
     else req.end(data)
   })
@@ -58,8 +93,9 @@ export async function send(url, { signal, json, headers = {}, method, upload, al
   const code = response.statusCode
   if (code >= 200 && code < 300 || allow404 && code === 404) return response
   if (lookup) {
+    const delay=retryDelay(response.headers)
     response.destroy()
-    throw Object.assign(Error('Ошибка API'), {apiStatus:code})
+    throw Object.assign(Error('Ошибка API'),{apiStatus:code,...delay})
   }
   const text = await read(response, 16_384)
   let message = text
@@ -108,4 +144,19 @@ function parseLine(line) {
   if (!data || /^(?:event:|id:|retry:|:)/.test(data)) return
   const body = data.replace(/^data:\s*/, '')
   return body === '[DONE]' ? { endOfStream: true } : decode(body)
+}
+
+// A stream can end cleanly at the protocol level with an unusable draft.
+// Only the speed test intentionally stops after a fixed number of tokens.
+export function checkReplyPart(part, reason, benchmark) {
+  if (part?.refusal || reason==='content_filter' || reason==='refusal') {
+    throw Error('Модель отказалась отвечать или сервер заблокировал ответ.')
+  }
+  if (reason==='length' && !benchmark) {
+    throw Object.assign(Error('Ответ модели оборвался из-за лимита токенов. Сократите задание или увеличьте контекст модели.'),{code:'MODEL_TRUNCATED'})
+  }
+  if (part?.tool_calls?.length || part?.function_call || (part?.content!=null && typeof part.content!=='string') ||
+      (reason!=null && reason!=='stop' && reason!=='length')) {
+    throw Error('Сервер вернул неподдерживаемый тип ответа. Проверьте шаблон чата и настройки текстовой модели.')
+  }
 }

@@ -34,6 +34,23 @@ async function fixture(t, generate=async()=> 'Ответ') {
   return {run,store,chat,put,root,ctx:context(store,chat,AbortSignal.timeout(10000))}
 }
 
+test('a follow-up about a site sees its actual code instead of embedded image payloads',async t=>{
+  const {put,ctx,store}=await fixture(t)
+  const image='data:image/jpeg;base64,'+Buffer.alloc(65000,167).toString('base64')
+  const art='data:image/svg+xml;base64,'+'YWFh'.repeat(800)
+  const source='<h1>Помол</h1>\n<img src="'+image+'" alt="Зёрна">\n<img src="'+art+'" alt="Мельница">\n'+
+    '<script>\nfunction filterMenu() { return 7 }\n</script>'
+  await put('index.html',source)
+  for (const question of ['Объясни index.html','Покажи функцию filterMenu() в index.html']) {
+    const result=await collectProject(ctx,store.config(),question,1000)
+    assert.match(result.text,/Помол/)
+    assert.match(result.text,/alt="Мельница"/)
+    assert.match(result.text,/function filterMenu\(\)/)
+    assert.doesNotMatch(result.text,/data:image|p6enp6en|YWFhYWFh/)
+    assert.ok(result.text.length<=1000)
+  }
+})
+
 test('project context ranks the requested source and respects file, ignore and size boundaries',async t=>{
   const {put,ctx,store,root}=await fixture(t)
   for(const name of ['.env','api-key.json','private-key.txt','nested/.env.local','credentials.json','.secret.md',

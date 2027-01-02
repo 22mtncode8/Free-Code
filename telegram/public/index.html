@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Free Code</title>
+<link rel="stylesheet" href="/style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="module" src="/app.mjs"></script>
+<main>
+  <header><b>Free Code</b><button id="refresh" aria-label="Обновить"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7"/></svg></button></header>
+  <p id="notice" role="status">Подключаемся…</p>
+  <form hidden>
+    <section>
+      <div class="summary"><label for="device">Компьютер</label><strong id="status"></strong></div>
+      <select id="device"></select>
+      <div class="grid">
+        <label>Процессор<span id="cpu"></span><meter max="100"></meter></label>
+        <label>Память<span id="ram"></span><meter max="100"></meter></label>
+      </div>
+    </section>
+    <fieldset>
+      <div class="picker"><label><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11z"/></svg> Папка проекта<select id="project"></select></label>
+        <button type="button" data-new="createProject" aria-label="Новый проект">+</button></div>
+      <div class="picker"><label><svg viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4zM8 9h8M8 13h5"/></svg> Чат<select id="chat"></select></label>
+        <button type="button" data-new="createChat" aria-label="Новый чат">+</button></div>
+      <div class="grid">
+        <label>Модель<select id="model"></select></label>
+        <label>Усилие<select id="effort"></select></label>
+      </div>
+      <textarea required maxlength="4000" placeholder="Что сделать на компьютере?" aria-label="Задача"></textarea>
+      <div class="grid"><button type="button" id="shot"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg> Снимок экрана</button><button class="send">Отправить ↑</button></div>
+    </fieldset>
+    <article></article>
+  </form>
+  <dialog aria-labelledby="createTitle">
+    <form id="create">
+      <h2 id="createTitle"></h2>
+      <label>Название<input required maxlength="100" autocomplete="off"></label>
+      <div class="grid"><button type="button" id="cancel">Отмена</button><button class="send">Создать</button></div>
+    </form>
+  </dialog>
+</main>
+</html>

@@ -35,29 +35,35 @@ function notes(rows,question,limit) {
   return items.length?title+items.sort((a,b)=>a.i-b.i).map(r=>r.line).join('\n'):''
 }
 
-export function compressHistory({previous,older=[],question,context,includeTool}) {
+export function compressHistory({previous,older=[],question,context,includeTool,cloud=false}) {
   const rows=previous.filter(m=>(['user','assistant'].includes(m.role) && !m.detail?.manual && !m.detail?.stopped) ||
     m.role==='tool' && !m.detail.install && includeTool(m.detail.tool))
+  // The stored slice can begin in the middle of an old turn. Keep receipt
+  // provenance separate from the text, which a user can also type verbatim.
+  if(cloud) while(rows.length && rows[0].role!=='user') rows.shift()
+  const receipts=(start,offset)=>cloud?{
+    toolIndices:rows.slice(start).flatMap((row,i)=>row.role==='tool'?[i+offset]:[])
+  }:{}
   const messages=rows.map(m=>m.role==='tool'
     ? {role:'user',content:'Result of '+m.detail.tool+': '+asText(m.content,1500)}
     : {role:m.role,content:m.content})
   const budget=Math.floor(promptBudget(context)*.48)
   if (!older.length && messages.reduce((sum,m)=>sum+m.content.length+36,0)<=budget)
-    return {messages,compacted:false}
+    return {messages,compacted:false,...receipts(0,0)}
   let left=Math.floor(budget*.62),start=messages.length
   for (;start>0;start--) {
     const cost=messages[start-1].content.length+36
     if (cost>left) break
     left-=cost
   }
-  while (messages[start]?.role==='assistant') start++
+  while (messages[start]?.role==='assistant' || cloud && rows[start]?.role==='tool') start++
   const recent=messages.slice(start)
   // Rebuild from the original chat on each request. Never summarize summaries
   // or put old tool output, attachments, commands or API keys into the digest.
   const text=notes([...older,...rows.slice(0,start).filter(m=>m.role!=='tool')],question,
     Math.min(2900,budget-36-recent.reduce((s,m)=>s+m.content.length+36,0)))
   if(text) recent.unshift({role:'user',content:text})
-  return {messages:recent,compacted:true,summary:text}
+  return {messages:recent,compacted:true,summary:text,...receipts(start,text?1:0)}
 }
 
 // Keep the latest request (including the task repeated by the tool loop) and

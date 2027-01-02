@@ -128,13 +128,15 @@ export function vulkanDevice(output,gpus=[]) {
   return devices.sort((a,b)=>b.vram-a.vram)[0]
 }
 
-function runtimePaths(home,isVulkan) {
+export const visualArchive=engine
+
+export function runtimePaths(home,isVulkan) {
   const dir=isVulkan?'sd-vulkan-400a530':folder
   const root=path.join(home,'runtime',dir)
   return {root,dir,cli:path.join(root,'sd-cli.exe'),files:isVulkan?vulkanBinaries:binaries}
 }
 
-async function installCli(ctx,isVulkan) {
+export async function installCli(ctx,isVulkan) {
   const archive=isVulkan?vulkan:engine
   const runtime=runtimePaths(ctx.home,isVulkan)
   await ctx.unpack({archive,folder:runtime.dir,component:archive.name,bytes:65000000,
@@ -142,9 +144,10 @@ async function installCli(ctx,isVulkan) {
   return runtime
 }
 
-function parameters(cwd,checkpoint,decoder,backend,{width,height,seed,steps}) {
-  const sampler=decoder
-    ? ['--vae',path.relative(cwd,decoder),'--cfg-scale','6','--steps',String(steps),'--sampling-method','dpm++2m','--scheduler','karras']
+export function parameters(cwd,checkpoint,decoder,backend,{width,height,seed,steps,sdxl}) {
+  const sampler=sdxl
+    ? ['--cfg-scale','6','--steps',String(steps),'--sampling-method','dpm++2m','--scheduler','karras']
+    : decoder ? ['--vae',path.relative(cwd,decoder),'--cfg-scale','6','--steps',String(steps),'--sampling-method','dpm++2m','--scheduler','karras']
     : ['--cfg-scale','1','--steps','1','--sampling-method','euler_a']
   return ['-m',path.relative(cwd,checkpoint),'--backend',backend,'--auto-fit','off',...sampler,
     '-t',String(Math.max(1,Math.min(8,availableParallelism()-1))),'-W',String(width),'-H',String(height),'-s',String(seed)]
@@ -228,27 +231,27 @@ export async function setupDiffusion(ctx) {
     component:'Stable Diffusion · '+selected.name+' · '+(gpu?'Vulkan':'CPU')}
 }
 
-async function cliRenderer(ctx,quality,component) {
+async function cliRenderer(ctx,quality,component,override) {
   const isVulkan=component.engine==='vulkan'
   const {root,cli,files}=runtimePaths(ctx.home,isVulkan)
   await verifyRuntime(root,ctx.signal,files)
   const selected=quality==='photo'?photoModel:model
-  const checkpoint=await checkedModel(ctx.home,selected,ctx.signal)
-  const decoder=quality==='photo'?await checkedModel(ctx.home,vae,ctx.signal):null
-  return {name:selected.name,async render(output,gpu,options,observe) {
+  const checkpoint=override?.checkpoint??await checkedModel(ctx.weightHome||ctx.home,selected,ctx.signal)
+  const decoder=override?override.decoder:quality==='photo'?await checkedModel(ctx.weightHome||ctx.home,vae,ctx.signal):null
+  return {name:override?.name??selected.name,async render(output,gpu,options,observe) {
     const cwd=path.dirname(output)
     const backend=gpu?component.deviceId:'cpu'
     if (gpu && (!isVulkan || !/^Vulkan\d+$/i.test(backend))) throw Error('Проверьте устройство Vulkan')
-    const params=parameters(cwd,checkpoint,decoder,backend,options)
+    const params=parameters(cwd,checkpoint,decoder,backend,{...options,sdxl:override?.sdxl})
     // User text is only read from files in the disposable working directory.
     async function addPrompt(flag,file,data) {
       await writeFile(path.join(cwd,file),data,{flag:'wx',signal:ctx.signal})
       params.push(flag,file)
     }
     await addPrompt('--prompt-file','prompt.txt',options.prompt)
-    if (decoder && options.negative) await addPrompt('--negative-prompt-file','negative.txt',options.negative)
+    if ((decoder || override?.sdxl) && options.negative) await addPrompt('--negative-prompt-file','negative.txt',options.negative)
     await execute(ctx,cli,[...params,'-o',path.basename(output)],
-      {cwd,observe,timeout:decoder?3600000:600000})
+      {cwd,observe,timeout:decoder || override?.sdxl?3600000:600000})
     return gpu?component.gpuName:undefined
   }}
 }
@@ -272,17 +275,23 @@ export function samplingProgress(steps,report) {
 }
 
 export async function localImage(ctx,target,args) {
-  const component=ctx.components?.image??{}
+  const override=await ctx.assignedImage?.resolve(ctx.signal)
+  const component=override?{engine:'cpu',device:'cpu',quality:override.quality}:ctx.components?.image??{}
+  if (component.folderId && component.folderId!=='profile') {
+    if (!ctx.modelHome) throw Error('Подключите папку с моделью для изображений')
+    ctx={...ctx,weightHome:await ctx.modelHome(component.folderId)}
+  }
   const quality=component.quality==='photo'?'photo':'fast'
   const options={...args,steps:quality==='photo'?(args.steps??20):1,seed:args.seed===-1?randomInt(2**32):args.seed}
   const {width,height,seed,steps}=options
-  let renderer=component.engine==='directml'?await onnxRenderer(ctx,quality):await cliRenderer(ctx,quality,component)
+  let renderer=component.engine==='directml'?await onnxRenderer(ctx,quality):await cliRenderer(ctx,quality,component,override)
   let gpu=component.device==='gpu'
   let gpuName,fallback=component.fallback,fallbackReason=component.fallbackReason
   const attempt=()=>encode(ctx,target,async output=>{
     const report=step=>ctx.imageProgress?.({step,steps,model:renderer.name,device:gpu?'gpu':'cpu'})
     report(0)
     gpuName=await renderer.render(output,gpu,options,steps>1?samplingProgress(steps,report):undefined)
+    ctx.assertSiteAccess?.()
     const png=await open(output,'r')
     try {
       const header=Buffer.alloc(24)

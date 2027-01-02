@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { API } from '../src/api.mjs'
+import { Assistant } from '../src/assistant.mjs'
+import { catalog } from '../src/catalog.mjs'
+import { addFolder, setDefaultFolder } from '../src/models/storage.mjs'
 import { openStore } from '../src/store.mjs'
 import { models, modelFiles } from '../src/models/catalog.mjs'
 import { directMLModel } from '../src/models/directml.mjs'
@@ -11,6 +14,7 @@ import { directMLDownloads } from '../src/models/directml-runtime.mjs'
 import { runtimeSizes } from '../src/setup/llama-runtime.mjs'
 import { diffusionSizes } from '../src/setup/diffusion.mjs'
 import { modelOptions, recommend, recommendedTier, validateSelection, installModels } from '../src/setup/model-set.mjs'
+import { kitKey } from '../src/setup/kit-trial.mjs'
 import { estimateModels, GiB } from '../public/model-sizes.mjs'
 import { settings } from '../src/settings.mjs'
 
@@ -46,22 +50,28 @@ async function fixture(t) {
 test('recommendations account for disk, free RAM, CPU, Vulkan and the largest individual GPU',()=>{
   const data=options()
   const {quick,balanced,max}=recommend(data)
-  assert.equal(quick.analysis,'q35-08')
-  assert.deepEqual(balanced,{...small,analysis:'q35-9',code:'coder-7',image:'photo'})
+  assert.deepEqual(quick,{...small,analysis:'q35-9',code:'coder-7',image:'none'})
+  assert.deepEqual(balanced,{...small,analysis:'q38-27',code:'coder-14',image:'photo'})
   assert.equal(max.analysis,'q4-35')
   assert.equal(max.code,'')
+  assert.equal(recommendedTier(data,recommend(data)),'quick')
+  data.tests={[kitKey(balanced)]:{passed:true}}
   assert.equal(recommendedTier(data,recommend(data)),'balanced')
-  assert.equal(recommend(options({vulkan:'1.3.0'})).balanced.analysis,'q35-9')
+  data.tests[kitKey(balanced)].passed=false
+  assert.equal(recommendedTier(data,recommend(data)),'quick')
+  assert.equal(recommend(options({vulkan:'1.3.0'})).balanced.analysis,'q38-27')
   assert.equal(recommend(options({vulkan:'1.3.0',gpus:[{vramBytes:24*GiB}]})).balanced.analysis,'q38-27')
   assert.deepEqual(recommend(options({d3d12:true})).directml,
     {analysis:'phi-dml',code:'',image:'none',device:'gpu',vision:false})
   assert.equal(recommend(options({d3d12:true,gpus:[{vramBytes:3*GiB}]})).directml,undefined)
   const tight=options({freeDiskBytes:12*GiB})
-  assert.equal(recommend(tight).balanced.image,'photo')
+  assert.equal(recommend(tight).balanced.image,'none')
   assert.equal(recommend(tight).balanced.code,'')
-  assert.equal(estimateModels(tight,recommend(tight).balanced).space,true)
+  assert.equal(estimateModels(tight,recommend(tight).balanced).space,false)
+  assert.equal(estimateModels(tight,recommend(tight).quick).space,true)
   assert.equal(recommend(tight).max.analysis,'q4-35')
-  assert.ok(estimateModels(tight,recommend(tight).max).missing>20*GiB)
+  const maxCost=estimateModels(tight,recommend(tight).max)
+  assert.equal(maxCost.missing,Math.ceil(maxCost.total+.55*GiB-tight.hardware.freeDiskBytes))
   const workstation=options({ramBytes:1024*GiB,freeRamBytes:870*GiB,freeDiskBytes:800*GiB})
   assert.equal(recommend(workstation).max.analysis,'ds41-flash')
   assert.equal(recommend(workstation).max.code,'coder-next')
@@ -69,10 +79,14 @@ test('recommendations account for disk, free RAM, CPU, Vulkan and the largest in
   assert.equal(recommend(workstation).max.analysis,'q4-35')
   const compact=options({threads:2,ramBytes:4*GiB,freeRamBytes:2*GiB,freeDiskBytes:2*GiB,gpus:[]})
   const result=recommend(compact)
-  assert.equal(recommendedTier(compact,result),'quick')
+  assert.equal(recommendedTier(compact,result),null)
   assert.equal(result.quick.image,'none')
-  assert.ok(estimateModels(compact,result.quick).space)
-  assert.throws(()=>validateSelection({...result.quick,image:'photo'}))
+  assert.equal(estimateModels(compact,result.quick).space,false)
+  assert.equal(estimateModels(compact,result.quick).memory,false)
+  assert.equal(result.quick.analysis,'q35-9')
+  const legacy={...result.quick,analysis:'q35-08',code:'coder-05'}
+  assert.deepEqual(validateSelection(legacy),legacy)
+  assert.throws(()=>validateSelection({...legacy,image:'photo'}))
   for (const host of [options({freeDiskBytes:0}),options({freeRamBytes:0,ramBytes:1*GiB})]) {
     assert.equal(recommendedTier(host,recommend(host)),null)
     assert.equal(recommend(host).max.analysis,'q4-35')
@@ -155,6 +169,51 @@ test('the picker identifies the configured set by managed files and routing, nev
     store.configure(original)
   }
   assert.deepEqual(await current(),preset)
+})
+
+test('a different download folder keeps the active local kit, including a 0.7 profile without access metadata',async t=>{
+  const {home,store,install}=await fixture(t)
+  const path2=path.join(home,'Другой диск')
+  await mkdir(path2)
+  const folderId=await addFolder(store,path2)
+  await setDefaultFolder(store,folderId)
+  const preset=recommend(options()).quick
+  await install(preset,{
+    runtime:async({device})=>({llamaPath:path.join(home,'runtime','llama-b13837-cpu','llama-server.exe'),device}),
+    packages:({home})=>({obtain:async spec=>path.join(home,'runtime','packages',spec.file)})
+  })
+  const {model,routing}=store.config()
+  for (const profile of [model,routing.code]) {
+    assert.ok(profile.gguf.startsWith(path2+path.sep))
+    delete profile.accessSource
+    delete profile.parameterCount
+  }
+  store.set('settings',{...store.config(),mode:'agent',responseLanguage:'en',model,routing})
+  assert.equal(store.config().model.accessSource,undefined)
+  await setDefaultFolder(store,'profile')
+  const api=new API(store)
+  const current=await api.call({op:'recommendations'})
+  assert.equal(current.configured,null)
+  assert.equal(current.configuredFolderId,folderId)
+  assert.deepEqual((await api.call({op:'recommendations',folderId})).configured,preset)
+  const calls=[]
+  const agent=new Assistant(store,catalog,async(profile,messages)=>{
+    calls.push([profile.gguf,!!messages.at(-1).images])
+    return 'done'
+  })
+  const projectPath=await mkdtemp(path.join(tmpdir(),'Мой новый проект '))
+  t.after(()=>rm(projectPath,{recursive:true,force:true}))
+  const project=await store.createProject('Проверка',projectPath)
+  const chat=store.chats().find(c=>c.project===project.id).id
+  await writeFile(path.join(project.root,'shot.png'),'test pixels')
+  const run=(text,attachments=[])=>agent.run({chat,text,attachments},()=>{},new AbortController().signal)
+  await run('Hello')
+  await run('Распиши план реализации приложения')
+  await run('Write a Python function')
+  await run('Identify this',['shot.png'])
+  assert.deepEqual(calls,[[model.gguf,false],[model.gguf,false],[routing.code.gguf,false],[model.gguf,true]])
+  assert.deepEqual(store.messages(chat).filter(m=>m.role==='assistant').map(m=>m.detail.route.role),
+    ['default','analysis','code','vision'])
 })
 
 test('model installation verifies each profile, commits routing and image plugin together and filters secrets',async t=>{

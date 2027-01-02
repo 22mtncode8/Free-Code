@@ -20,7 +20,7 @@ for (const dir of [home, local]) {
   if (!seed.paths && existsSync(ffmpeg) && existsSync(ffprobe)) seed.paths = { ffmpeg, ffprobe }
 }
 
-const instance = await startServer({ home, seed })
+const instance = await startServer({ home, seed, onUpdate:exit })
 let closing = false
 async function exit() {
   if (closing) return

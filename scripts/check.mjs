@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { catalog } from '../src/catalog.mjs'
 import { settings } from '../src/settings.mjs'
+import { releases } from '../src/release-notes.mjs'
+import { validateReleaseNotes } from '../src/updates.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const source=async name=>readFile(path.join(root,name),'utf8')
@@ -32,6 +34,7 @@ for (const dir of ['src','public','test','scripts','site']) {
 }
 
 const config=settings({})
+validateReleaseNotes(JSON.parse(await source('package.json')).version,releases)
 const ids=new Set()
 for (const p of catalog) {
   assert.match(p.id,/^[a-z0-9-]+$/)

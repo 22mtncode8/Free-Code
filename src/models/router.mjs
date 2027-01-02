@@ -4,6 +4,7 @@ const review=/^(?:объясни|поясни|почему|проанализи�
 const technical=/(?:^|[^\p{L}])(?:код(?:а|ом|е|у)?|программ[аыуе]?|скрипт\p{L}*|баг\p{L}*|рефактор\p{L}*|верстк\p{L}*|функци\p{L}*|компонент\p{L}*|плейтест\p{L}*|отлад\p{L}*|приложени\p{L}*|кодинг|скрипт|рутин[ау]|code|coding|script|app|website|test[s]?|debug|refactor|patch|implement|bug|fix|unit test|function|class|c\+\+|c#|html|python|java(?:script)?|typescript|unity|roblox|luau|sql|css|php|ruby|rust)(?=$|[^\p{L}])|\.(?:[mc]?jsx?|tsx?|py|cs|cpp|html|css|go|lua[u]?|rs|java)\b|исправь (?:ошиб|баг)|сверстай|напиши тест|重构|编程|代码|コード|코드/iu
 const continuation=/^(?:далее|продолж[иай]|теперь|дальше|исправь|поправь|доработай|добавь|переделай|сделай это|закончи|улучши|ещё|еще|fix|update|continue|next|also|improve|finish|try again)(?:$|[\s,.!])/iu
 const imageFile=/\.(png|jpe?g|webp)$/i
+const planning=/^(?:спланируй|(?:сделай|составь|подготовь|распиши|предложи|напиши|продумай)\s+(?:(?:подробный|пошаговый|краткий)\s+)?план|план\s+(?:разработки|работ|создания|реализации|проекта)|(?:make|create|write|draft|outline|prepare)\s+(?:an?\s+|the\s+)?(?:(?:step-by-step|detailed|implementation|project)\s+)?plan)(?=$|[^\p{L}])/iu
 
 // Classification only selects a local conversation profile. Plugin dispatch
 // and permission checks are independent of this decision.
@@ -13,7 +14,7 @@ export function taskRole({text,selected=[],create,fixing,attachments=[],previous
   const task=polite(text)
   const plugin=selected[0]?.id || requestedPlugin(task)
   if (plugin==='desktop' && /снимок|скриншот|посмотри|найди на экране|screenshot|look at|on (?:my |the )?screen/iu.test(task)) return 'vision'
-  if (review.test(task)) return 'analysis'
+  if (review.test(task) || planning.test(task)) return 'analysis'
   if (['code','unity','roblox','terminal'].includes(plugin) || technical.test(task)) return 'code'
   if (plugin==='review' || /(?:анализ|рассужд|рассчитай|стратеги|architecture|reasoning|analysis|evaluate|calculate)/iu.test(task)) return 'analysis'
   if (continuation.test(task) && task.length<=220) {

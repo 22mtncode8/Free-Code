@@ -32,6 +32,10 @@ internal static class Setup
     static readonly bool Russian = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru";
     static string Folder, Programs, Desktop;
     static bool Verify;
+    static bool Updating = false;
+#if !UNINSTALL
+    static int UpdatePid;
+#endif
 
     static string T(string ru, string en) { return Russian ? ru : en; }
     static string InApp(string file) { return Path.Combine(Folder, file); }
@@ -41,6 +45,12 @@ internal static class Setup
     {
         Application.EnableVisualStyles();
         Verify = args.Length == 2 && args[0] == "--verify";
+#if !UNINSTALL
+        Updating = args.Length == 2 && args[0] == "--update";
+        bool verifyUpdate = args.Length == 3 && args[0] == "--verify-update";
+        if (verifyUpdate) Verify = Updating = true;
+        if (Updating && (!Int32.TryParse(args[verifyUpdate ? 2 : 1], out UpdatePid) || UpdatePid <= 0)) return 2;
+#endif
         try {
             if (Verify) {
                 // A build test can only touch its own empty fixture under TEMP.
@@ -66,7 +76,7 @@ internal static class Setup
                 return 0;
             }
 #endif
-            if (!Verify && args.Length != 0) return 2;
+            if (!Verify && !Updating && args.Length != 0) return 2;
             using (var mutex = new Mutex(false, @"Local\FreeCodeSetup-" + (Verify ? "Check" : "User"))) {
                 try { if (!mutex.WaitOne(0)) throw new IOException(T("Установка уже выполняется.", "Setup is already running.")); }
                 catch (AbandonedMutexException) { }
@@ -78,7 +88,10 @@ internal static class Setup
                     Uninstall();
                     if (!Verify) MessageBox.Show(T("Приложение удалено.", "Free Code has been removed."), Name);
 #else
-                    if (Verify) Install(true);
+                    if (Verify) {
+                        if (Updating) WaitForApp();
+                        Install(!Updating);
+                    }
                     else return ShowInstaller();
 #endif
                 } finally { mutex.ReleaseMutex(); }
@@ -192,6 +205,42 @@ internal static class Setup
         Directory.Delete(previous, true);
     }
 #else
+    static void WaitForApp()
+    {
+        if (!Directory.Exists(Folder)) throw new IOException(T("Установленная программа не найдена.", "The installed app was not found."));
+        // Hold one process handle: a reused PID must never target another app.
+        Process app = null;
+        try { app = Process.GetProcessById(UpdatePid); }
+        catch (ArgumentException) { } // The app may already have shut down.
+        using (app) {
+            if (app != null && !app.HasExited) {
+                string executable;
+                try { executable = app.MainModule.FileName; }
+                catch (InvalidOperationException) {
+                    if (!app.HasExited) throw;
+                    executable = null;
+                }
+                if (executable != null && !String.Equals(executable, InApp("node.exe"), StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(T("Процесс не принадлежит этой установке Free Code.", "The process does not belong to this Free Code installation."));
+                if (!app.WaitForExit(60000))
+                    throw new IOException(T("Free Code ещё работает. Завершите задачи и повторите обновление.", "Free Code is still running. Finish its tasks and retry the update."));
+            }
+        }
+        // The launcher exits just after Node. Never kill processes to free files.
+        var timer = Stopwatch.StartNew();
+        while (true) {
+            try {
+                foreach (string exe in new [] {Launcher, "node.exe"})
+                    using (File.Open(InApp(exe), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                break;
+            } catch (IOException) {
+                if (timer.ElapsedMilliseconds >= 15000)
+                    throw new IOException(T("Файлы Free Code ещё используются. Закройте другие окна программы и повторите обновление.", "Free Code files are still in use. Close its other windows and retry the update."));
+                Thread.Sleep(200);
+            }
+        }
+    }
+
     static Stream Resource(string name)
     {
         return Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
@@ -241,7 +290,7 @@ internal static class Setup
                 Directory.Move(stage, Folder);
                 try {
                     Shortcut(Programs, true);
-                    Shortcut(Desktop, desktop);
+                    if (!Updating) Shortcut(Desktop, desktop);
                     if (!Verify) using (var key = Registry.CurrentUser.CreateSubKey(Key)) {
                         key.SetValue("DisplayName", Name);
                         key.SetValue("DisplayVersion", Version);
@@ -272,7 +321,7 @@ internal static class Setup
 
     static int ShowInstaller()
     {
-        var title = T("Установка Free Code", "Free Code Setup");
+        var title = Updating ? T("Обновление Free Code", "Free Code Update") : T("Установка Free Code", "Free Code Setup");
         using (var form = new Form {
             Text=title, ClientSize=new Size(530,325), Font=new Font("Segoe UI", 10),
             StartPosition=FormStartPosition.CenterScreen, FormBorderStyle=FormBorderStyle.FixedDialog,
@@ -292,6 +341,7 @@ internal static class Setup
             form.CancelButton=cancel;
             bool busy=false, installed=false;
             int result=0;
+            if (Updating) desktop.Visible=false;
             form.FormClosing += delegate(object sender, FormClosingEventArgs e) { e.Cancel=busy; };
             cancel.Click += delegate { form.Close(); };
             action.Click += async delegate {
@@ -306,24 +356,36 @@ internal static class Setup
                 busy=true;
                 desktop.Visible=action.Enabled=cancel.Enabled=false;
                 progress.Visible=true;
-                status.Text=T("Проверяем и распаковываем файлы…","Checking and extracting files…");
+                status.Text=Updating ? T("Ожидаем закрытия Free Code и обновляем…", "Waiting for Free Code to close and updating…")
+                    : T("Проверяем и распаковываем файлы…","Checking and extracting files…");
                 try {
-                    await Task.Run(delegate { Install(makeLink); });
+                    await Task.Run(delegate {
+                        if (Updating) WaitForApp();
+                        Install(makeLink);
+                    });
                     installed=true;
                     result=0;
                     status.Text=T("Приложение установлено", "Installation complete");
                     cancel.Text=T("Закрыть","Close");
                     action.Text=T("Запустить","Launch");
+                    if (Updating) {
+                        Process.Start(new ProcessStartInfo(InApp(Launcher)) {WorkingDirectory=Folder, UseShellExecute=false});
+                        busy=false;
+                        form.Close();
+                    }
                 } catch (Exception ex) {
                     result=1;
-                    status.Text=T("Закройте Free Code и повторите установку.", "Close Free Code and retry.");
+                    status.Text=installed ? T("Обновление установлено. Повторите запуск.", "Update installed. Retry launching the app.")
+                        : T("Закройте Free Code и повторите установку.", "Close Free Code and retry.");
                     MessageBox.Show(form, ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    desktop.Visible=true;
+                    desktop.Visible=!Updating;
+                    if (Updating && !installed) action.Text=T("Повторить", "Retry");
                 } finally {
                     busy=progress.Visible=false;
                     action.Enabled=cancel.Enabled=true;
                 }
             };
+            if (Updating) form.Shown += delegate { action.PerformClick(); };
             Application.Run(form);
             return result;
         }

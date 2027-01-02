@@ -68,7 +68,7 @@ test('local timeouts scale with all GGUF shards and remain bounded',()=>{
   assert.equal(modelTimeout(Number.MAX_SAFE_INTEGER),3600000)
 })
 
-test('small models expose five core plugins, restored on a stronger profile, without erasing any installs',async t=>{
+test('small models can navigate and check code and layouts without erasing other installs',async t=>{
   const home=await mkdtemp(path.join(tmpdir(),'fc-tiers-'))
   const store=await openStore(home)
   t.after(async()=>{store.close();await rm(home,{recursive:true,force:true})})
@@ -77,8 +77,12 @@ test('small models expose five core plugins, restored on a stronger profile, wit
   for (const name of ['qwen2.5-coder-0.5b-instruct','Qwen3.5 4B','Tiny:1.5b']){
     const c=store.configure({model:{model:name}})
     assert.equal(capability(c.model),'basic')
-    assert.deepEqual(api.agent.installed().map(p=>p.id).sort(),['code','desktop','files','terminal','web'])
-    assert.ok(available(c,catalog).every(tool=>/^(code|desktop|files|terminal|web)\./.test(tool.name)))
+    const allowed=['code','desktop','files','layout','navigator','quality','telegram','terminal','web']
+    assert.deepEqual(api.agent.installed().map(p=>p.id).sort(),allowed)
+    assert.ok(available(c,catalog).every(tool=>allowed.includes(tool.name.split('.')[0])))
+    const inspect=available({...c,mode:'readonly'},catalog).map(tool=>tool.name)
+    assert.ok(inspect.includes('navigator.find') && inspect.includes('navigator.outline') && inspect.includes('quality.check'))
+    assert.ok(!inspect.includes('layout.check'))
     assert.equal(pluginAllowed(c.model,'video'),false)
     await assert.rejects(api.call({op:'toggle',id:'image',enabled:true}),/среднюю/)
     assert.throws(()=>store.configure({taskMode:'continuous'}),/Непрерывный/)

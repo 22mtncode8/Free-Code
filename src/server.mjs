@@ -2,9 +2,12 @@ import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { API } from './api.mjs'
+import { projectCheck } from './project-check.mjs'
 import { openStore } from './store.mjs'
 import { check } from './validate.mjs'
 import { stopModels } from './models/index.mjs'
+import { benchmark, qualityBenchmark } from './benchmark.mjs'
+import { searchModels } from './hf-search.mjs'
 import { shutdownWorkbench } from './plugins/workbench/index.mjs'
 
 const mime = { html: 'text/html', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', ico: 'image/x-icon', png: 'image/png' }
@@ -25,9 +28,9 @@ async function body(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export async function startServer({ home, port = 0, seed, generate } = {}) {
+export async function startServer({ home, port = 0, seed, generate, updates, onUpdate } = {}) {
   const store = await openStore(home, seed)
-  const api = new API(store, generate)
+  const api = new API(store, generate, undefined, {updates,onUpdate})
   const token = randomBytes(32).toString('hex')
   const jobs = new Set()
   let origin, lastSeen = Date.now()
@@ -63,6 +66,16 @@ export async function startServer({ home, port = 0, seed, generate } = {}) {
       jobs.add(controller)
       const input = await body(req)
       if (req.url === '/api') reply(200, await api.call(input, controller.signal))
+      else if (req.url === '/project-check') reply(200, await projectCheck(store,input,controller.signal))
+      else if (req.url === '/benchmark') {
+        check(input && typeof input==='object' && !Array.isArray(input) &&
+          Object.keys(input).every(key=>key==='kind' && ['quality','quality-primary'].includes(input.kind)),
+          'Неизвестный тип проверки модели')
+        reply(200,input.kind
+          ? await qualityBenchmark(store,controller.signal,generate,input.kind==='quality'?'code':'default')
+          : await benchmark(store,controller.signal,generate))
+      }
+      else if (req.url === '/hf-search') reply(200, await searchModels(input,controller.signal))
       else if (req.url === '/preview') {
         const { type, data } = await api.preview(input)
         res.writeHead(200, { 'Content-Type': type })
@@ -97,7 +110,11 @@ export async function startServer({ home, port = 0, seed, generate } = {}) {
     origin, token, url: origin + '/#' + token, api, idle: () => jobs.size ? 0 : Date.now() - lastSeen,
     async close() {
       const closed = new Promise(resolve => server.close(resolve))
+      api.telegram.stop()
+      await api.telegram.job
       for (const job of jobs) job.abort()
+      await api.agent.pythonWindows.close()
+      await api.agent.servers.close()
       await api.previews.close()
       await stopModels()
       await shutdownWorkbench()

@@ -8,6 +8,8 @@ const formats = ['-protocol_whitelist', 'file', '-format_whitelist',
   'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,flv,wav,mp3,ogg,flac,aac'];
 const access = ['read', 'write', 'media'];
 
+export { formats, inspect };
+
 async function inspect(ctx, input, kind = 'video') {
   const path = await ctx.input(string(input));
   const result = await execute(ctx, ctx.settings.ffprobe || 'ffprobe', [

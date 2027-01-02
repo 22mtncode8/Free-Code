@@ -4,6 +4,12 @@ const key='free-code-queue-v1'
 const path=value=>typeof value==='string' && value.length>0 && value.length<=2048 &&
   !value.split(/[\\/]/).some(part=>!part || part==='.' || part==='..' || /[:\x00-\x1f]/.test(part))
 const validText=value=>typeof value==='string' && value.trim() && value.length<=64000
+
+export function creationTarget({create,website}) {
+  if (!create) return
+  return website===true && /\.html?$/i.test(create)?{path:create,website:true}:{path:create}
+}
+
 function entry(data,chats) {
   if (!data || !chats.some(c=>c.id===data.chat && c.project===data.project) ||
       typeof data.id!=='string' || !/^[a-z0-9-]{1,60}$/i.test(data.id) || !validText(data.text) ||
@@ -11,7 +17,7 @@ function entry(data,chats) {
       (data.skill!==undefined && (typeof data.skill!=='string' || data.skill.length>180)) ||
       (data.create!==undefined && !path(data.create))) return
   const {id,chat,project,text,files,skill,create}=data
-  return {id,chat,project,text,files:[...files],skill,create}
+  return {id,chat,project,text,files:[...files],skill,create,...(creationTarget(data)?.website?{website:true}:{})}
 }
 
 export class MessageQueue {

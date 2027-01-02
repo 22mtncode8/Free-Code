@@ -190,7 +190,7 @@ export async function onnxRenderer(ctx,quality) {
   const {assets,name}=quality==='photo'?photo:fast
   await verifyDMLRuntime(path.join(ctx.home,'runtime',folder),ctx.signal)
   const files={}
-  for (const [key,spec] of Object.entries(assets)) files[key]=await checkedModel(ctx.home,spec,ctx.signal)
+  for (const [key,spec] of Object.entries(assets)) files[key]=await checkedModel(ctx.weightHome||ctx.home,spec,ctx.signal)
   const vocab=JSON.parse(await readFile(files.vocab,'utf8'))
   const merges=await readFile(files.merges,'utf8')
   const encode=(prompt,negative='')=>{

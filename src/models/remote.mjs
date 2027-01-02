@@ -1,11 +1,15 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { check, string } from '../validate.mjs'
 import { apiServices } from '../../public/api-services.mjs'
 import { profileId } from './remote-config.mjs'
 import { apiBase, fetchModels, streamRemote } from './remote-transport.mjs'
 import { profileFor } from './router.mjs'
+import { cloudPlan, cloudStatus, cloudModel, cloudChat } from './cloud-chain.mjs'
+import { cloudProviders, cloudSpec } from '../../public/cloud-catalog.mjs'
+import { defaults } from '../settings.mjs'
 
 const persistent=process.platform==='win32'
 const sessions=new WeakMap()
@@ -50,7 +54,7 @@ export function dpapi(seal,value,{id,service,base},signal) {
   })
 }
 
-function metadata({id,name,service,base}) {
+function metadata({id,name,service,base,models}) {
   profileId(id)
   const preset=apiServices.find(item=>item.id===service)
   check(preset,'Выберите сервис API')
@@ -60,7 +64,10 @@ function metadata({id,name,service,base}) {
   } else base=apiBase(base)
   const label=string(name||'','Название подключения',100,true).trim() || (preset.base?preset.name:new URL(base).hostname)
   check(!/[\x00-\x1f\x7f]/.test(label),'Укажите название подключения')
-  return {id,name:label,service,base}
+  // A legacy or manually entered API profile has no verified free model list.
+  // Never infer its eligibility from a matching host or a name supplied by the UI.
+  const allowed=Array.isArray(models)?models.filter(model=>cloudSpec(service,model)):null
+  return {id,name:label,service,base,...(allowed?{models:allowed}:{})}
 }
 
 function credential(value,profile) {
@@ -91,12 +98,12 @@ function find(store,id) {
 }
 
 export function remoteState(store) {
-  return {persistent,profiles:records(store).map(metadata)}
+  return {persistent,profiles:records(store).map(metadata),cloud:cloudStatus(store)}
 }
 
 const roles=['default','analysis','code','vision']
 function permits(current,requested) {
-  return current?.provider==='remote' && current.profileId===requested.profileId &&
+  return current?.provider==='remote' && current.profileId===requested.profileId && current.cloudId===requested.cloudId &&
     current.model===requested.model && (!requested.vision || current.vision)
 }
 
@@ -107,6 +114,7 @@ export function checkRemoteChange(store,before,after,consent) {
   for(const role of roles) {
     const next=profileFor(after,role)
     if(next.provider!=='remote' || permits(profileFor(before,role),next)) continue
+    check(!next.cloudId,'Выберите очередь в разделе «Облако»')
     find(store,next.profileId)
     check(consent===next.profileId,'Подтвердите отправку данных выбранному API')
   }
@@ -120,6 +128,30 @@ async function connection(store,id,signal) {
   return {...profile,key:credential(key,profile)}
 }
 
+export function prepareCloud(store,input) {
+  const profiles=records(store).map(metadata)
+  const plan=cloudPlan(input,profiles)
+  const original=store.config()
+  // Resolve and validate the user's choice before stopping the old runtime.
+  // The actual switch is synchronous, after cancellation and state checks.
+  return ()=>{
+    check(isDeepStrictEqual(original,store.config()) && isDeepStrictEqual(profiles,records(store).map(metadata)),
+      'Настройки изменились. Повторите выбор.')
+    const {model,routing}=original
+    return store.transaction(()=>{
+      if(model.provider!=='remote') store.set('beforeApi',{model,
+        routing:Object.values(routing).some(p=>p?.provider==='remote')?defaults.routing:routing})
+      store.set('cloudPlan',plan)
+      store.set('modelWelcome',true)
+      return store.configure({model:cloudModel(plan),routing:{...defaults.routing,enabled:false},taskMode:'normal'})
+    })
+  }
+}
+
+function cloudMember(store,id) {
+  return store.get('cloudPlan')?.routes.some(r=>r.keyIds.includes(id))
+}
+
 export async function remoteAction(store,input,signal) {
   signal?.throwIfAborted()
   const {op,id}=input
@@ -129,11 +161,17 @@ export async function remoteAction(store,input,signal) {
       const {model,routing}=store.config()
       check(![model,...Object.values(routing)].some(m=>m?.provider==='remote' && m.profileId===id),
         'Сначала отключите этот API в основной модели и её ролях')
+      if(cloudMember(store,id)) {
+        check(!store.config().model.cloudId,'Сначала отключите этот ключ в разделе «Облако»')
+        store.set('cloudPlan',null)
+      }
       return rows.filter(row=>row.id!==id)
     })
     return true
   }
-  check(op==='apiSave' || op==='apiModels','Неизвестная операция API')
+  const cloudKey=op==='cloudKey'
+  check(op==='apiSave' || op==='apiModels' || cloudKey,'Неизвестная операция API')
+  if(cloudKey) check(!id && cloudProviders.some(p=>p.id===input.service),'Выберите облачный сервис')
   if (op==='apiModels' && id && !input.key) return fetchModels(await connection(store,id,signal),signal)
 
   const previous=id?find(store,id):null
@@ -143,21 +181,35 @@ export async function remoteAction(store,input,signal) {
     'Для другого адреса создайте новое подключение API')
   const key=credential(input.key,profile)
   if(op==='apiModels') return fetchModels({...profile,key},signal)
+  let models
+  if(cloudKey) {
+    models=(await fetchModels({...profile,key},signal)).map(row=>row.name).filter(model=>cloudSpec(profile.service,model))
+    check(models.length,'У этого аккаунта нет доступных моделей из бесплатного каталога')
+  }
   const record=persistent?{...profile,sealed:await dpapi(true,key,profile,signal)}:{...profile,key}
+  if(cloudKey) record.models=models
   signal?.throwIfAborted()
   change(store,rows=>{
     if(!previous) return [...rows,record]
+    if(cloudMember(store,id)) {
+      check(!store.config().model.cloudId,'Перед заменой ключа отключите облако')
+      store.set('cloudPlan',null)
+    }
     const latest=find(store,id)
     check(persistent?latest.sealed===previous.sealed:latest===previous,'Подключение изменилось. Повторите сохранение.')
     return rows.map(row=>row.id===id?record:row)
   })
-  return profile
+  return cloudKey?{...profile,models}:profile
 }
 
-export async function remoteChat(config,messages,onToken,signal) {
+export async function remoteChat(config,messages,onToken,signal,onRuntime) {
+  const store=config.remoteStore
+  if(config.cloudId) return cloudChat({store,config,messages,onToken,onRuntime,signal,
+    connect:(id,abort)=>connection(store,id,abort)})
   const profile=await connection(config.remoteStore,config.profileId,signal)
   // An agent may be holding an old config after the user disconnected it.
   const active=config.remoteStore.config()
   check(roles.some(role=>permits(profileFor(active,role),config)),'Подключение API больше не выбрано')
-  return streamRemote(profile,{model:config.model,messages,stream:true},onToken,signal)
+  return streamRemote(profile,{model:config.model,messages,stream:true},onToken,signal,
+    {onModel:model=>onRuntime?.({model,service:profile.service,remote:true})})
 }

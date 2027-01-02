@@ -1,0 +1,20 @@
+.visitor,.visitor-output {overflow-wrap:anywhere}
+.visitor .actions,.visitor-pick,.visitor-facts {margin:12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.visitor-pick button {flex:1}
+.visitor-pick button[aria-pressed=true] {border-color:var(--accent);background:var(--accent);color:var(--bg)}
+.visitor-facts {gap:5px 15px;font-size:12px;color:var(--sub)}
+.visitor-facts b {color:var(--text);font-variant-numeric:tabular-nums}
+.visitor-shots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.visitor-shots figure {background:var(--soft);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0}
+.visitor-shots figcaption {text-align:center;font-size:12px;font-weight:600;padding:7px;background:var(--card)}
+.visitor-shots img {max-width:100%;display:block;width:auto;height:auto;max-height:53vh;margin:auto}
+.visitor-zoom {display:block;padding:0;width:100%;cursor:zoom-in}
+.visitor-shots figure:has([aria-pressed=true]) {grid-column:1/-1}
+.visitor-zoom[aria-pressed=true] {overflow:auto;cursor:zoom-out;max-height:68vh}
+.visitor-zoom[aria-pressed=true] img {max-width:none;max-height:none}
+.visitor-notes {margin-top:12px}
+.visitor-notes summary {cursor:pointer;font-size:13px;font-weight:600}
+@media (max-width:500px){
+  .visitor-pick button {font-size:12px;padding:8px 4px;white-space:nowrap}
+  .visitor-facts {gap:5px 9px}
+}

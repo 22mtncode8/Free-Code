@@ -39,13 +39,13 @@ function format(messages) {
 // turns, but release VRAM on cancellation, provider switch or idle timeout.
 let worker
 let released=Promise.resolve()
-function launch(home,paths) {
+function launch(home,paths,modelHome) {
   const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
   const child=spawn(exe,['-NoLogo','-NoProfile','-NonInteractive','-Command',runner],{
     cwd:sourceDir, windowsHide:true, stdio:['pipe','pipe','pipe']
   })
   const output=createInterface({input:child.stdout,crlfDelay:Infinity})
-  const current={home,child,lines:output[Symbol.asyncIterator](),ready:false,error:''}
+  const current={home,modelHome,child,lines:output[Symbol.asyncIterator](),ready:false,error:''}
   child.stderr.setEncoding('utf8').on('data',data=>{current.error=(current.error+data).slice(-1000)})
   child.once('error',error=>{current.error=error.message})
   child.stdin.on('error',()=>child.kill())
@@ -97,20 +97,20 @@ async function reply(current,end,onToken,signal) {
   } finally { clearTimeout(timer) }
 }
 
-async function run(home,signal,request,onToken) {
+async function run(home,signal,request,onToken,modelHome=home) {
   signal?.throwIfAborted()
   supported(home)
   if (worker?.busy) throw Error('DirectML уже выполняет запрос')
-  if (worker && worker.home!==home) await stopDirectML()
+  if (worker && (worker.home!==home || worker.modelHome!==modelHome)) await stopDirectML()
   if (!worker) {
     await released
     signal?.throwIfAborted()
-    const paths=await verifiedPaths(home,signal).catch(error=>{
+    const paths=await verifiedPaths(home,signal,modelHome).catch(error=>{
       if (error.code==='ENOENT') throw Error('Установите Phi-3 Mini и компоненты DirectML в настройках моделей')
       throw error
     })
     signal?.throwIfAborted()
-    worker=launch(home,paths)
+    worker=launch(home,paths,modelHome)
   }
   const current=worker
   clearTimeout(current.idle)
@@ -141,21 +141,21 @@ async function run(home,signal,request,onToken) {
   }
 }
 
-export async function setupDirectML({home,signal,progress=()=>{},withDevice=work=>work()}) {
+export async function setupDirectML({home,modelHome=home,folderId='profile',signal,progress=()=>{},withDevice=work=>work()}) {
   signal?.throwIfAborted()
   supported(home)
-  await install({home,signal,progress})
+  await install({home,modelHome,signal,progress})
   return withDevice(async()=>{
     await stopDirectML()
     progress({phase:'test',component:name})
     const prompt=format([{role:'user',content:'Reply with the single word OK.'}])
-    await run(home,signal,'8 0 '+encode(prompt),()=>{})
-    return {...model}
+    await run(home,signal,'8 0 '+encode(prompt),()=>{},modelHome)
+    return {...model,...(folderId!=='profile'?{folderId}:{})}
   })
 }
 
-export async function directMLStatus({home,signal}) {
-  await run(home,signal)
+export async function directMLStatus({home,modelHome,signal}) {
+  await run(home,signal,undefined,undefined,modelHome)
   return {name,device:'gpu',context:4096}
 }
 
@@ -164,5 +164,5 @@ export async function directMLChat(config,messages,onToken=()=>{},signal) {
   const {home,temperature=0.3,maxTokens=4096}=config
   if (!Number.isFinite(temperature) || temperature<0 || temperature>2) throw Error('Температура должна быть от 0 до 2')
   if (!Number.isInteger(maxTokens) || maxTokens<1 || maxTokens>4096) throw Error('Длина ответа Phi-3 должна быть от 1 до 4096 токенов')
-  return run(home,signal,maxTokens+' '+temperature+' '+encode(format(messages)),onToken)
+  return run(home,signal,maxTokens+' '+temperature+' '+encode(format(messages)),onToken,config.modelHome)
 }

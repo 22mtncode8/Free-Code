@@ -1,4 +1,5 @@
 const shapes = {
+  phone:'M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2M10 5h4M11 19h2',
   pause:'M8 5v14M16 5v14',
   enqueue:'M3 5h16M3 11h9M3 17h6M17 12v9m-4.5-4.5h9',
   repeat:'M20 8l-4-4m4 4-4 4m4-4H8a5 5 0 0 0-5 5m1 3 4 4m-4-4 4-4m-4 4h12a5 5 0 0 0 5-5',

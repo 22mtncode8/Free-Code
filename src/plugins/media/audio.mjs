@@ -171,10 +171,14 @@ public static class FreeCodeSpeech {
 
 async function speak(args, ctx) {
   const text = string(args.text, 5000);
+  if (!args.engine || args.engine === 'piper') {
+    const assigned = ctx.speechModels?.tts;
+    if (assigned) return assigned(args, ctx);
+  }
   const target = await destination(ctx, args.output, '.wav');
   const { piper, piperModel } = ctx.settings;
   const automatic = ctx.components?.speech?.backend === 'espeak' ? 'espeak' : 'sapi';
-  const engine = args.engine ?? (piperModel ? 'piper' : automatic);
+  const engine = args.engine ?? (ctx.speechModels?.systemVoice ? 'sapi' : piperModel ? 'piper' : automatic);
   if (!['sapi', 'piper', 'espeak'].includes(engine)) throw new Error('Доступные движки: sapi, piper или espeak.');
   const packaged = engine === 'piper' && piper && piperModel && ctx.home &&
     relative(join(ctx.home, 'runtime', 'packages'), dirname(piperModel)) === '';
@@ -219,11 +223,18 @@ async function speak(args, ctx) {
 
 export const speechPlugin = {
   id: 'speech', name: 'Озвучка', category: 'Медиа', icon: 'mic',
-  description: 'Озвучивайте текст в WAV. Free Code подберёт голос для вашего языка.',
-  instructions: 'Выбирай установленный голос нужного языка. Готовый WAV можно передать в video.clip как voice.',
+  description: 'Озвучивайте текст в WAV и расшифровывайте речь локально в TXT.',
+  instructions: 'Для озвучки по умолчанию используй назначенный голос. WAV можно передать в video.clip как voice. Запись расшифровывай только по запросу в новый TXT.',
   tools: [{ name: 'speech.say', description: 'Озвучить текст в новый WAV.',
     args: { text: 'текст до 5000 символов', output: 'новый .wav', engine: 'sapi, piper или espeak (автовыбор)', voice: 'имя голоса SAPI, необязательно', rate: 'скорость SAPI от −10 до 10' },
-    permissions: ['write', 'media'], run: speak }],
+    permissions: ['write', 'media'], run: speak },
+    { name: 'speech.transcribe', description: 'Распознать речь в новый текстовый файл на компьютере.',
+      args: { input: 'запись WAV, MP3 или FLAC', output: 'новый .txt', language: 'код языка, например ru, en, или auto. По умолчанию ru' },
+      permissions: ['read', 'write', 'media'], async run(args, ctx) {
+        const assigned = ctx.speechModels?.asr;
+        if (!assigned) throw Error('Назначьте Whisper для распознавания речи в разделе моделей');
+        return assigned(args, ctx);
+      } }],
 };
 
 export const soundPlugin = {

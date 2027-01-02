@@ -32,6 +32,10 @@ test('routes intent, follow-ups, screenshots and game repairs without changing p
     ['Напиши функцию для анализа продаж на Python','code'],
     ['Объясни что делает функция на Python','analysis'],
     ['Проанализируй код проекта','analysis'],
+    ['Спланируй разработку приложения','analysis'],
+    ['Распиши пошаговый план реализации функции','analysis'],
+    ['Draft an implementation plan for this Python class','analysis'],
+    ['Напиши планировщик задач на Python','code'],
     ['Review the staged changes','analysis'],
     ['Build a web app','code'],['Напиши скрипт для Roblox Studio','code'],
     ['Расскажи шутку','default'],['Спасибо','default']
@@ -95,6 +99,30 @@ test('a visual coding request sends the screenshot only to vision, then the obse
   assert.equal(out.detail.route.role,'code')
   assert.equal(out.content,'<button>Menu</button>')
   assert.doesNotMatch(JSON.stringify(store.messages(out.chat)),/Blue button/)
+})
+
+test('a visual helper briefs the local main coder without a code override or an implicit cloud handoff',async t=>{
+  const calls=[]
+  const {run,root,store}=await fixture(t,async(model,messages)=>{
+    calls.push(model.model)
+    if (model.model==='visual') {
+      assert.equal(messages.at(-1).images.length,1)
+      return 'Blue button in header.'
+    }
+    assert.equal(model.model,'general')
+    assert.ok(messages.every(m=>!m.images))
+    assert.match(messages.at(-1).content,/Blue button/)
+    return 'done'
+  })
+  await writeFile(path.join(root,'shot.png'),'test image')
+  store.configure({routing:{code:null}})
+  const task=()=>run('Write CSS matching this screenshot',{attachments:['shot.png']})
+  const out=await task()
+  assert.equal(out.detail.route.role,'code')
+  assert.deepEqual(calls,['visual','general'])
+  store.configure({model:{provider:'remote',model:'cloud',profileId:'a2234774-76f7-4bfc-aea8-6bd51b0b0ef5'}})
+  assert.equal((await task()).detail.route.role,'vision')
+  assert.deepEqual(calls,['visual','general','visual'])
 })
 
 test('visual observations never run as tools and a failed handoff keeps the real image',async t=>{

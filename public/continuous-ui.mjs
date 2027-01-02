@@ -1,10 +1,11 @@
 import { $, button, esc, icon, modal, opt } from './ui.mjs'
 import { t, locale } from './i18n.mjs'
 import { taskModes } from './choices.mjs'
-import { continuousAllowed } from './capabilities.mjs'
+import { cloudInUse, continuousAllowed, localOnlyNotice } from './capabilities.mjs'
 
 const label=key=>esc(t(key))
 export const durations=[['60','До 1 часа'],['120','До 2 часов']]
+export const continuousNotice=()=>locale()==='ru'?localOnlyNotice:'Continuous mode is only available for local models.'
 export const modesFor=config=>taskModes.filter(([id])=>id!=='continuous'||config.mode==='agent' && continuousAllowed(config))
 const stages={
   planning:'Уточняю задачу и составляю план',working:'Выполняю этап плана',review:'Проверка результата',
@@ -66,13 +67,13 @@ export function planProgress(state,live=false) {
 }
 
 export function timeDialog(config,resume=false) {
+  if(cloudInUse(config)) return modal('Непрерывный','<p>'+esc(continuousNotice())+'</p>'+button('close','','Закрыть','','secondary'))
   modal(resume?'Продолжить работу?':'Непрерывный',
     '<form id="time-limit" data-resume="'+resume+'"><p class="hint">'+label(resume?
       'Начнётся новый сеанс с сохранённого этапа. Уже выполненные действия могут потребовать повторной проверки.':
       taskModes.find(([id])=>id==='continuous')[3])+'</p>'+
     '<label class="field">'+label('Время работы')+'<select name="minutes">'+opt(durations,String(config.continuousMinutes))+'</select></label>'
     +'<p class="hint">'+label('Работа завершится раньше, если задача решена. Разрешения проекта сохраняются.')+'</p>'
-    +(config.model.provider==='remote'?'<p class="remote-cost">'+icon('globe',16)+' '+label('Используется внешний API')+' · '+label('В непрерывном режиме модель отправляет много запросов. Поставщик API может взимать плату за каждый из них.')+'</p>':'')
     +'<div class="actions">'+button('close','','Отмена','','secondary')
     +'<button class="primary" type="submit">'+label(resume?'Продолжить по плану':'Применить')+'</button></div></form>')
   $('#time-limit select').focus()

@@ -12,6 +12,7 @@ export function remoteSettings(data,defaults) {
   // Keep the address and credentials out of model profiles, chat history and
   // settings backups. Each request resolves the selected ID on the server.
   return {...defaults,provider:'remote',profileId:profileId(data.profileId),model,
+    ...(data.cloudId!=null?{cloudId:profileId(data.cloudId)}:{}),
     capability:choice(data.capability??'medium',['basic','medium','top'],'Уровень модели'),
     temperature:number(data.temperature,0,2),
     context:Math.floor(number(data.context,1024,262144)),vision:data.vision===true}

@@ -1,6 +1,9 @@
 import { $, $$, api, stream, close, modal, panel, button, ib, opt, esc, hint, icon, notify, failure, fmtSize as space } from './ui.mjs'
-import { t } from './i18n.mjs'
+import { t, locale } from './i18n.mjs'
+import { runKitTrial, trialLabel, trialPanel } from './model-kit-trial.mjs'
+import { folderMenu, bindFolder } from './model-folders.mjs'
 import { modelNav } from './model-nav.mjs'
+import { searchModels } from './model-search.mjs'
 import { dualCandidate, estimateModels } from './model-sizes.mjs'
 import { setupLabel, transferMeter } from './installer.mjs'
 
@@ -47,7 +50,8 @@ function specs(hardware) {
 const sameKit=(selection,profile)=>profile && Object.keys(selection).every(key=>selection[key]===profile[key])
 
 function picker(data,selection) {
-  const choices=role=>data.models.filter(m=>m.role===role).map(m=>[m.id,m.name+' · '+space(m.bytes)])
+  const choices=role=>data.models.filter(m=>m.role===role).sort((a,b)=>Number(!!a.manualOnly)-Number(!!b.manualOnly))
+    .map(m=>[m.id,m.name+' · '+space(m.bytes)+(m.manualOnly?(locale()==='ru'?' · Вручную':' · Manual'):'')])
   const field=(symbol,name,key,options)=>'<label class="picker-row"><span>'+icon(symbol,17)+words(name)
     +'</span><select name="'+key+'">'+opt(options,selection[key])+'</select></label>'
   const cards=tiers.map(([key,label,symbol,reason])=>{
@@ -62,11 +66,14 @@ function picker(data,selection) {
     const name=data.models.find(m=>m.id===proposal.analysis).name
     return '<button type="button" data-action="model-tier" data-id="'+key+'" aria-pressed="false">'
       +'<span class="tier-symbol">'+icon(symbol,22)+(data.recommended===key?'<em>'+words('Рекомендуем')+'</em>':'')+icon('checkCircle',17)+'</span>'
-      +'<strong>'+words(label)+'</strong><span>'+words(reason)+'</span><bdi>'+esc(name)+'</bdi>'
+      +'<strong>'+words(label)+'</strong><span>'+esc(trialLabel(data.trials?.[key],key==='quick'?t(reason):''))+'</span><bdi>'+esc(name)+'</bdi>'
       +'<small'+(issue?' class="tier-issue" title="'+esc(amount)+'"':'')+'>'
       +icon(issue?'danger':active || !total?'check':'download',14)+esc(issue||amount)+'</small></button>'
   }).join('')
-  return '<form id="model-set"><fieldset><div class="model-tiers">'+cards+'</div>'
+  const activeFolder=data.folders?.find(f=>f.id===data.configuredFolderId && f.id!==data.folderId)
+  const switchFolder=activeFolder?'<div class="hint">'+words('Текущий комплект')+' · <bdi>'+esc(activeFolder.path)+'</bdi> '+
+    (activeFolder.online?'<button type="button" class="secondary" data-current-kit>'+icon('folder',16)+words('Выбрать')+'</button>':words('Диск недоступен'))+'</div>':''
+  return '<form id="model-set"><fieldset>'+switchFolder+'<div class="model-tiers">'+cards+'</div>'
     +'<div class="model-benefits">'+icon('blocks',16)+'<span></span></div>'
     +'<div class="kit-head"><strong>'+words('Состав комплекта')+'</strong><span id="model-status"></span></div>'
     +'<section id="kit-members" aria-live="polite"></section>'
@@ -76,8 +83,9 @@ function picker(data,selection) {
     +field('image','Создание изображений','image',[['none','Без установки'],...graphicsOptions()])
     +field('cpu','Ускорение','device',devices)+'</div>'
     +'<label class="vision-option"><input name="vision" type="checkbox" '+(selection.vision?'checked':'')+'>'+words('Распознавание изображений')+'<small></small></label>'
-    +'</details></fieldset><div id="model-warning" role="alert" hidden></div>'
+    +'</details>'+folderMenu(data)+'</fieldset><div id="model-warning" role="alert" hidden></div>'
     +'<div id="model-explain" class="hint" role="status"></div>'
+    +'<div id="model-trial" class="hint" aria-live="polite"></div>'
     +'<div class="model-footer">'+button('close','','Позже','','secondary')+'<button type="submit" class="primary">'+icon('download',16)
     +'<span>'+words('Скачать и настроить')+'</span><bdi></bdi></button></div></form>'
 }
@@ -87,7 +95,32 @@ function readSelection(form) {
   return {analysis:analysis.value,code:code.value,image:image.value,device:device.value,vision:vision.checked}
 }
 
-export function modelSetup(app) {
+import { addBenchmark } from './benchmark.mjs'
+import { addComparisonPanel } from './compare.mjs'
+function welcomeChoice() {
+  const tr=(ru,en)=>locale()==='ru'?ru:en
+  const option=(id,symbol,tag,name,detail,action)=>
+    '<button type="button" class="welcome-choice" data-action="welcome-'+id+'">'+
+    '<span class="welcome-symbol">'+icon(symbol,24)+'<span>'+esc(tag)+'</span></span>'+
+    '<strong>'+esc(name)+'</strong><span class="welcome-description">'+esc(detail)+'</span>'+
+    '<span class="welcome-action">'+esc(action)+icon('right',17)+'</span></button>'
+  modal(tr('Где запускать модели?','Where should models run?'),
+    '<div class="welcome-choices">'+
+    option('cloud','globe',tr('Рекомендуем новичкам','Best for beginners'),
+      tr('Бесплатные модели в облаке','Free cloud models'),
+      tr('Подходят даже для слабого ПК. Нужны интернет и бесплатный ключ. Запросы получает облачный сервис. Есть лимиты.',
+        'Works even on a low-end PC. Requires internet and a free key. The cloud service receives your requests. Quotas apply.'),
+      tr('Настроить облако','Set up cloud'))+
+    option('local','monitor',tr('На вашем ПК','On your PC'),
+      tr('Локальные модели','Local models'),
+      tr('После загрузки работают без интернета и облачных квот. У совместимых моделей есть функция «Убрать цензуру». Скорость зависит от ПК.',
+        'Works offline after download, without cloud quotas. Compatible models offer a “Remove censorship” option. Speed depends on your PC.'),
+      tr('Подобрать для ПК','Choose local models'))+
+    '</div><div class="welcome-bottom"><span>'+esc(tr('Выбор можно изменить в разделе «Модели».',
+      'Change this later in Models.'))+'</span>'+button('close','','Позже','','secondary')+'</div>','wide welcome-mode')
+}
+
+export function modelSetup(app,showCloud) {
   let current,control,download,welcome=false
   const {s}=app
   panel.addEventListener('close',()=>{
@@ -163,9 +196,35 @@ export function modelSetup(app) {
     if (configured) footer.prepend(confirm)
     else footer.append(confirm)
     confirm.disabled=!fits || !memory
+    trialPanel(form,current,selection,memory && !(incompatible && selection.device==='gpu'),checkKit)
     $('bdi',confirm).textContent=total?'· '+t('до')+' '+space(total,false,true):''
     $('svg',confirm).outerHTML=icon(configured?'refresh':total?'download':'check',16)
     $('span',confirm).textContent=t(configured?'Проверить и восстановить':total?'Скачать и настроить':'Применить')
+  }
+  async function checkKit(form,selection) {
+    if (control || download) return
+    const ctrl=control=new AbortController()
+    const navigation=$$('.model-nav button, [data-action=rescan]',panel)
+    for (const btn of navigation) btn.disabled=true
+    try {
+      const report=await runKitTrial(form,selection,current.folderId,ctrl)
+      if (report && panel.open && form.isConnected) {
+        const preset=Object.entries(current.presets).find(([,p])=>p && p.analysis===selection.analysis &&
+          p.code===selection.code && p.vision===selection.vision)
+        if (preset) {
+          control=null
+          await show(false,current.folderId,selection)
+        }
+        const detail=$('#model-trial details')
+        if (detail) {
+          detail.open=true
+          detail.scrollIntoView({block:'nearest'})
+        }
+      }
+    } finally {
+      for (const btn of navigation) btn.disabled=false
+      if (control===ctrl) control=null
+    }
   }
   function tier(key) {
     const form=$('#model-set')
@@ -177,7 +236,7 @@ export function modelSetup(app) {
     }
     update()
   }
-  async function show(refresh=false) {
+  async function show(refresh=false,folderId,saved) {
     if (download) {
       close()
       download.scrollIntoView({block:'nearest'})
@@ -188,18 +247,23 @@ export function modelSetup(app) {
     modal(welcome?'Выберите комплект':'Модели',modelNav('recommend')+'<div class="line machine-loading" role="status"><span class="spinner"></span>'+words('Проверяю компьютер…')+'</div>','wide model-wizard')
     const body=$('.body',panel)
     try {
-      const data=await api('recommendations',{refresh},ctrl.signal)
+      const data=await api('recommendations',{refresh,folderId},ctrl.signal)
       if (!panel.open || !body.isConnected || ctrl.signal.aborted) return
       current=data
       const keep=s.config.paths.sdEngine==='webui' || (s.config.paths.sdEngine==='auto' &&
         (s.components?.image?.backend==='webui' || s.config.paths.sdUrl!=='http://127.0.0.1:7860'))
       if (keep) for (const profile of Object.values(data.presets)) if (profile) profile.image='none'
-      const selection=data.configured || data.presets[data.recommended] || data.presets.quick
+      const selection=saved || data.configured || data.presets[data.recommended] || data.presets.quick
       body.innerHTML=modelNav('recommend')+'<div class="machine-heading"><h3>'+words('Модели для этого ПК')+'</h3>'
         +'<span>'+esc(space(data.hardware.ramBytes,true))+' RAM · '+words('Свободно на диске')+' '+esc(space(data.hardware.freeDiskBytes))+'</span>'
         +ib('rescan','refresh','Обновить данные')+'</div>'+picker(data,selection)
         +'<details class="machine-details"><summary>'+['Процессор','Видеокарта','Оперативная память'].map(words).join(' · ')+'</summary>'+specs(data.hardware)+'</details>'
       $('#model-set').onchange=update
+      const currentKit=$('[data-current-kit]',body)
+      if (currentKit) currentKit.onclick=()=>show(false,data.configuredFolderId)
+      bindFolder($('#model-set'),id=>show(false,id,readSelection($('#model-set'))))
+      addBenchmark(body,s.config.model,s.config.routing)
+      addComparisonPanel(body,app,data)
       update()
     } catch (error) {
       if (!ctrl.signal.aborted && body.isConnected) body.innerHTML=modelNav('recommend')+hint(error.message)+button('rescan','refresh','Повторить запрос','','secondary')
@@ -229,7 +293,7 @@ export function modelSetup(app) {
     box.scrollIntoView({block:'nearest'})
     let statuses
     try {
-      await stream('modelSet',{selection},event=>{
+      await stream('modelSet',{selection:{...selection,folderId:current.folderId}},event=>{
         if (event.type==='modelSet') statuses=event.statuses
         if (event.type!=='setup') return
         const progress=$('progress',box)
@@ -276,8 +340,10 @@ export function modelSetup(app) {
     }
   }
   return {
-    maybeWelcome:()=>{ if (s.welcome && !panel.open) {welcome=true;return show()} },
-    actions:{recommend:()=>show(),rescan:()=>show(true),'model-tier':tier,'cancel-models':()=>control?.abort()},
+    maybeWelcome:()=>{ if (s.welcome && !panel.open) {welcome=true;welcomeChoice()} },
+    searchModels:()=>download?show():searchModels(),
+    actions:{'welcome-local':()=>show(),'welcome-cloud':()=>showCloud(),
+      recommend:()=>show(),rescan:()=>show(true),'model-tier':tier,'cancel-models':()=>control?.abort()},
     forms:{'model-set':install}
   }
 }

@@ -24,6 +24,9 @@ try {
   app=await startServer({home,seed:{permissions,responseLanguage:'ru',projectContext:false,model:{model:'Пример 9B',context:8192}},
     generate:async()=>html})
   const {api}=app,{store}=api
+  // Exercise the file card's automatic capture. A separate site.open event
+  // has an explicit capture flag and must not launch the user's desktop.
+  api.previews.launch=async()=>assert.fail('Unexpected desktop launch in an isolated screenshot test')
   store.set('modelWelcome',true)
   const chat=store.chats()[0].id,root=store.projects()[0].root
   const stream=api.stream.bind(api),call=api.call.bind(api)
@@ -61,7 +64,7 @@ try {
   }
   await page.goto(app.url)
   await page.click('[data-action=idea][data-id=site]')
-  await page.fill('#create-form textarea','Создай страницу планетария')
+  await page.fill('#create-form textarea','Создай страницу планетария. Не открывай страницу.')
   await page.click('#create-form [type=submit]')
   await page.waitForSelector('.message.tool')
   assert.equal(await card.count(),0)

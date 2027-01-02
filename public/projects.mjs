@@ -1,5 +1,7 @@
 import { $, api, post, close, modal, menu, panel, icon, ib, button, field, pathField, submit, esc, hint, notify, failure } from './ui.mjs'
 import { locale, t } from './i18n.mjs'
+import { enhancePreview } from './studio.mjs'
+import { visitorButton } from './quality-ui.mjs'
 
 function display(kind, name) {
   const fallback=kind==='chat'?'Новый чат':'Мой проект'
@@ -62,17 +64,21 @@ export function projects(app) {
     files.insertAdjacentHTML('beforeend',`<button class="location" data-action="browse" data-id="${esc(parent)}">${icon(dir==='.'?'folder':'back',16)}<span class="ellipsis">${esc(dir==='.'?display('project',project.name):dir)}</span></button>`
       + (list.length?list.map(f=>`<button data-action="${f.dir?'browse':'preview'}" data-id="${esc(f.path)}">${icon(f.dir?'folder':'file',16)}<span class="ellipsis">${esc(f.name)}</span></button>`).join(''):hint('Папка пуста. Добавьте файл в чате или через проводник.')))
   }
-  async function preview(path) {
+  async function preview(path,current=()=>true) {
     const project=app.project().id
     const data=await post('/preview',{project,path})
     const blob=await data.blob()
-    if (app.project().id!==project) return
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
     const type=blob.type.split('/')[0]
     const tag={image:'img',audio:'audio',video:'video'}[type]
-    previewUrl=URL.createObjectURL(blob)
-    const main=tag?`<${tag} class="preview" alt="${esc(path)}" controls src="${previewUrl}"></${tag}>`:'<pre class="preview">'+esc(await blob.text())+'</pre>'
+    const text=tag?'':await blob.text()
+    // A slow download must not open over another chat, task or dialog.
+    if (app.project()?.id!==project || !current()) return
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    previewUrl=tag?URL.createObjectURL(blob):null
+    const main=tag?`<${tag} class="preview" alt="${esc(path)}" controls src="${previewUrl}"></${tag}>`:'<pre class="preview">'+esc(text)+'</pre>'
     modal('Предпросмотр','<strong>'+esc(path)+'</strong>'+main+'<div class="actions">'+button('attach-existing','clip','Добавить в чат',path,'secondary')+button('reveal','folder','Открыть папку',project,'secondary')+'</div>','big')
+    enhancePreview(project,path,blob,async()=>{if(!files.hidden)await browse()})
+    $('.body>.actions',panel).insertAdjacentHTML('afterbegin',visitorButton(s,path))
   }
   panel.addEventListener('close',()=>{if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}})
 
@@ -107,7 +113,7 @@ export function projects(app) {
         files.hidden=true
         $('#file-toggle').setAttribute('aria-expanded','false')
       },
-      browse,preview,
+      browse,preview:path=>preview(path),
       restore:id=>{
         const [project,revision]=id.split(':')
         const chat=s.chats.find(c=>c.project===project).id
@@ -136,6 +142,6 @@ export function projects(app) {
         close()
       }
     },
-    browse
+    browse,preview
   }
 }

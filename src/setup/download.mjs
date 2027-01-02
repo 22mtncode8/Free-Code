@@ -213,7 +213,7 @@ export function packageTools({home,progress=()=>{},signal=new AbortController().
       await checkSpace(dir,bytes-current)
       progress({phase:'download',component:name,loaded:current,bytes,percent:Math.floor(current/bytes*100)})
       try {
-        const segmented=bytes>rangeSize && new URL(url).hostname==='huggingface.co'
+        const segmented=bytes>rangeSize && ['huggingface.co','files.pythonhosted.org','download-r2.pytorch.org'].includes(new URL(url).hostname)
         const download=segmented?rangedTransfer:transfer
         await download(spec,part,current,{request,signal,progress},rangeSize)
         break

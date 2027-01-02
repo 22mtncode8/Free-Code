@@ -9,6 +9,7 @@ import { catalog } from '../src/catalog.mjs'
 import { permissions } from '../src/settings.mjs'
 import { languages } from '../public/languages.mjs'
 import { catalogLanguages } from '../public/catalog-languages.mjs'
+import { designExamples } from '../public/design-sources-languages.mjs'
 
 const root = fileURLToPath(new URL('../',import.meta.url))
 const symbols = readFileSync(path.join(root,'site','icons.svg'),'utf8')
@@ -27,6 +28,10 @@ export function repoUrl(slug) {
 }
 
 const example = {
+  ...designExamples,
+  navigator:'Найди символ calculate',
+  quality:'Проверь код index.html',
+  layout:'Проверь вёрстку index.html',
   files:'Покажи список файлов проекта',
   code:'Замени в price.py название discount на discount_percent и покажи правку.',
   terminal:'Запусти тесты проекта и найди причину первой ошибки.',
@@ -36,6 +41,7 @@ const example = {
   speech:'Озвучь текст: Добро пожаловать в Free Code!',
   sound:'Создай звук whoosh',
   image:'Создай PNG размером 960 × 540 с солнцем на градиентном фоне.',
+  telegram:'Как подключить телефон к Free Code через Telegram?',
   desktop:'Покажи, какие окна открыты на рабочем столе.',
   web:'Открой сайт в отдельном браузере и найди поля формы регистрации.',
   roblox:'Создай серверный скрипт Luau, который начисляет очко при касании финиша.',

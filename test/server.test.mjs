@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { startServer } from '../src/server.mjs'
+import { rememberModels } from '../src/model-access.mjs'
 
 // Use real HTTP, including for decisions while an NDJSON response is open.
 // node:http lets us supply the Host header independently of the connection URL.
@@ -66,7 +67,8 @@ async function fixture(t, generate = async () => { throw new Error('Unexpected m
     return events
   }
   const state = await api('state')
-  return { root, token, restart, api, receive, post, run, state, chat: state.chats[0].id, project: state.chats[0].project }
+  const discovered=items=>rememberModels(app.api.store,app.api.store.config().model,items)
+  return { root, token, restart, api, receive, post, run, state, discovered, chat: state.chats[0].id, project: state.chats[0].project }
 }
 
 const create = path => '/run files.create ' + JSON.stringify({ path, content: 'Привет из Free Code!' })
@@ -215,7 +217,7 @@ test('a disconnected stream cancels its pending approval without blocking anothe
 
 test('an installed SKILL.md and attachment reach the local model, tool result returns through NDJSON', async t => {
   const calls = []
-  const { run, api, chat, project, restart } = await fixture(t, async (config, history, onToken, signal) => {
+  const { run, api, chat, project, restart, discovered } = await fixture(t, async (config, history, onToken, signal) => {
     calls.push({ config, history, aborted: signal.aborted })
     const answer = calls.length === 1 ? '{"tool":"files.list","args":{}}' : 'Готово ✓'
     onToken(answer.slice(0, 2))
@@ -226,6 +228,9 @@ test('an installed SKILL.md and attachment reach the local model, tool result re
   const skill = await api('parseSkill', { text })
   await api('saveSkill', { skill })
   await api('saveSkill', { skill }, 400)
+  // Custom skills require the engine to confirm the model tier. An arbitrary
+  // name alone now grants only the basic tool set.
+  discovered([{name:'test-local',parameterCount:7e9}])
   // With the minimum context the pinned skill must survive prompt trimming.
   await api('settings', { patch: { model: { model: 'test-local', context: 1024 } } })
   await restart()
